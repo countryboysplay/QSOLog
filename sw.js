@@ -1,5 +1,5 @@
 // QSOLog service worker: app shell offline, HamDB live, map tiles cached as viewed.
-const VERSION = 'qsolog-v1.1.0';
+const VERSION = 'qsolog-v1.1.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ui.js', 'js/db.js', 'js/qsos.js', 'js/settings.js', 'js/lookup.js', 'js/bands.js', 'js/geo.js',
@@ -14,7 +14,8 @@ const TILES = 'qsolog-tiles';
 const TILE_LIMIT = 500;
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL)));
+  // cache: 'reload' skips the browser's HTTP cache so an update never stores old files.
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {
