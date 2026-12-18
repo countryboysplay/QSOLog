@@ -1,4 +1,4 @@
-const CLASS_NAMES = { T: 'Technician', G: 'General', E: 'Extra', A: 'Advanced', N: 'Novice', P: 'Tech Plus' };
+const CLASS_NAMES = { T: 'Technician', G: 'General', E: 'Extra', A: 'Advanced', N: 'Novice', P: 'Tech Plus', C: 'Club' };
 export const CACHE_DAYS = 30;
 export const hamdbUrl = (call) => `https://api.hamdb.org/v1/${encodeURIComponent(call)}/json/hamlog`;
 

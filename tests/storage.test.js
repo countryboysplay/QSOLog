@@ -32,6 +32,12 @@ test('create, list, search, soft delete and restore', async () => {
   assert.ok(u.updatedAt > before);
 });
 
+test('same-minute contacts list newest-logged first', async () => {
+  const db = await fresh();
+  for (const call of ['A1A', 'B1B', 'C1C']) await createQso(db, { call, datetimeUtc: '2026-12-18T15:00:00.000Z' });
+  assert.deepEqual((await listQsos(db)).map((q) => q.call), ['C1C', 'B1B', 'A1A']);
+});
+
 test('list filters by date range', async () => {
   const db = await fresh();
   await createQso(db, { call: 'A1A', datetimeUtc: '2026-12-01T00:00:00Z' });

@@ -56,13 +56,16 @@ async function setDeleted(db, id, deleted) {
   if (cur) await db.put('qsos', { ...cur, deleted, updatedAt: stamp() });
 }
 
+const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);
+
+// Newest first; contacts in the same minute keep the order they were logged.
 export async function listQsos(db, { search = '', from = '', to = '' } = {}) {
   const s = normalizeCall(search);
   return (await db.getAll('qsos'))
     .filter((q) => !q.deleted)
     .filter((q) => !s || q.call.includes(s))
     .filter((q) => (!from || q.datetimeUtc >= from) && (!to || q.datetimeUtc <= to))
-    .sort((a, b) => (a.datetimeUtc < b.datetimeUtc ? 1 : a.datetimeUtc > b.datetimeUtc ? -1 : 0));
+    .sort((a, b) => cmp(b.datetimeUtc, a.datetimeUtc) || cmp(b.createdAt, a.createdAt));
 }
 
 export async function workedBefore(db, rawCall, excludeId = null) {

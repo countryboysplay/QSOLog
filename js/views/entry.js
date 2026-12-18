@@ -22,6 +22,8 @@ export async function renderEntry(ctx, id) {
   const f = { ...base, rstSent: base.rstSent || defaultRst(base.mode), rstRcvd: base.rstRcvd || defaultRst(base.mode) };
   let bandTouched = !!existing;
   let lookupSeq = 0;
+  let lookedUp = existing ? existing.call : '';
+  let pendingLookup = null;
 
   const modeBtns = () => MAIN_MODES.map((m) => `<button type="button" class="seg" data-mode="${m}" aria-pressed="${f.mode === m}">${m}</button>`).join('');
   view.innerHTML = `
@@ -101,17 +103,21 @@ export async function renderEntry(ctx, id) {
     el('#wb').innerHTML = wb.count ? `<span class="tag again" style="font-size:12px;padding:4px 8px">Worked ${wb.count}× · last ${esc(fmtShortDay(wb.last))}</span>` : '';
   };
 
-  const doLookup = async () => {
+  const doLookup = () => (pendingLookup = runLookup().finally(() => { pendingLookup = null; }));
+  const runLookup = async () => {
     const call = normalizeCall(el('#call').value);
     el('#call').value = call;
-    if (!call || !settings.lookupEnabled) return;
+    if (!call || call === lookedUp) return;
+    lookedUp = call;
+    if (!settings.lookupEnabled) { await fillFromLog(call); return; }
     const seq = ++lookupSeq;
     el('#lookup-status').textContent = 'Looking up…';
     const r = await lookupCall(db, call);
     if (seq !== lookupSeq) return;
     if (!r.found) {
-      el('#lookup-status').textContent = r.offline ? 'Offline: fill in by hand' : 'Not found on HamDB';
       f.lat = null; f.lon = null; f.locSource = '';
+      const reused = await fillFromLog(call);
+      el('#lookup-status').textContent = reused ? 'Filled from your earlier contact' : r.offline ? 'Offline: fill in by hand' : 'Not found on HamDB';
       showDistance();
       return;
     }
@@ -121,11 +127,23 @@ export async function renderEntry(ctx, id) {
     showDistance();
   };
 
+  // Reuse what was logged last time for this call (offline, or calls HamDB doesn't know).
+  const fillFromLog = async (call) => {
+    const prev = (await db.getByIndex('qsos', 'call', call)).filter((q) => !q.deleted && q.id !== existing?.id)
+      .sort((a, b) => (a.datetimeUtc < b.datetimeUtc ? 1 : -1))[0];
+    if (!prev) return false;
+    for (const [sel, key] of [['#name', 'name'], ['#qth', 'qth'], ['#grid', 'grid'], ['#cls', 'licenseClass']]) if (!el(sel).value) el(sel).value = prev[key] || '';
+    f.state = prev.state; f.country = prev.country;
+    if (prev.lat != null) { f.lat = prev.lat; f.lon = prev.lon; f.locSource = prev.locSource; }
+    showDistance();
+    return true;
+  };
+
   let wbTimer;
   el('#call').addEventListener('input', () => { clearTimeout(wbTimer); wbTimer = setTimeout(showWorked, 250); f.lat = null; f.lon = null; f.locSource = ''; });
   el('#call').addEventListener('change', doLookup);
   el('#call').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el('#call').blur(); } });
-  el('#lookup').addEventListener('click', doLookup);
+  el('#lookup').addEventListener('click', () => { lookedUp = ''; doLookup(); });
   el('#grid').addEventListener('input', () => { if (f.locSource !== 'hamdb') { f.lat = null; f.lon = null; } showDistance(); });
   el('#now').addEventListener('click', () => { el('#dt').value = toLocalInput(new Date().toISOString()); });
   el('#band').addEventListener('change', () => { bandTouched = true; });
@@ -156,6 +174,8 @@ export async function renderEntry(ctx, id) {
     e.preventDefault();
     const call = normalizeCall(el('#call').value);
     if (!call) { el('#call').focus(); toast('Enter a callsign first.'); return; }
+    if (pendingLookup) await pendingLookup;
+    if (call !== lookedUp) await doLookup();
     const grid = el('#grid').value.trim();
     let lat = f.lat, lon = f.lon, locSource = f.locSource;
     if (lat == null && grid) { const g = gridToLatLon(grid); if (g) { lat = g.lat; lon = g.lon; locSource = 'grid'; } }
