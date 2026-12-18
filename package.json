@@ -1,0 +1,22 @@
+{
+  "name": "qsolog",
+  "version": "1.0.0",
+  "description": "",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test tests/"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "devDependencies": {
+    "@fontsource/inter": "^5.3.2",
+    "@fontsource/jetbrains-mono": "^5.3.1",
+    "fake-indexeddb": "^6.2.9",
+    "leaflet": "1.9"
+  },
+  "type": "module"
+}
