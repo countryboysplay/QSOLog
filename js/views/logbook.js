@@ -1,0 +1,88 @@
+import { listQsos, restore } from '../qsos.js';
+import { esc, icon, fmtTime, fmtDay, daysAgo, $, toast } from '../ui.js';
+
+const FILTERS = ['All', 'Today', 'This week', 'Worked before'];
+let filter = 'All';
+let search = '';
+
+export async function renderLogbook(ctx) {
+  const { db, settings, view } = ctx;
+  const all = await listQsos(db);
+  const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+  const states = new Set(all.map((q) => q.state).filter(Boolean));
+  const sinceExport = settings.lastExportAt ? all.filter((q) => q.updatedAt > settings.lastExportAt).length : all.length;
+  const age = daysAgo(settings.lastExportAt);
+  const remind = sinceExport > 0 && (age === null || age >= 7);
+
+  view.innerHTML = `
+  <div class="screen">
+    <div class="row" style="justify-content:space-between">
+      <img class="brand" src="assets/logo-horizontal.svg" alt="QSOLog, amateur radio logbook">
+      <a href="#/settings" class="callchip inset" aria-label="Station settings">${esc(settings.myCall || 'SET CALL')}</a>
+    </div>
+    <div class="raised grid3" style="border-radius:22px;padding:16px 18px">
+      <div class="stat"><b>${all.length}</b><span>Contacts</span></div>
+      <div class="stat"><b style="color:var(--blue-text)">${all.filter((q) => q.datetimeUtc >= weekAgo).length}</b><span>This week</span></div>
+      <div class="stat"><b style="color:var(--amber)">${states.size}</b><span>States</span></div>
+    </div>
+    ${remind ? `<div class="banner raised" role="status">${icon.warn({ size: 22, stroke: '#E67E22' })}
+      <div class="grow">${sinceExport} contact${sinceExport === 1 ? '' : 's'} not backed up ${age === null ? '(never exported)' : `(last export ${age} days ago)`}</div>
+      <a href="#/settings" style="font-weight:700;font-size:13px;padding:10px 4px">Export</a></div>` : ''}
+    <label class="search inset">${icon.search({ size: 18, stroke: '#9AA0A6' })}
+      <input type="search" id="search" placeholder="Search callsign" aria-label="Search callsign" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(search)}">
+    </label>
+    <div class="chips" role="group" aria-label="Filter">
+      ${FILTERS.map((f) => `<button type="button" class="chip" data-f="${f}" aria-pressed="${f === filter}">${f}</button>`).join('')}
+    </div>
+    <div class="list" id="list"></div>
+  </div>`;
+
+  const counts = new Map();
+  for (const q of all) counts.set(q.call, (counts.get(q.call) || 0) + 1);
+
+  const drawList = () => {
+    const s = search.trim().toUpperCase();
+    const today = new Date().toISOString().slice(0, 10);
+    let rows = all.filter((q) => !s || q.call.includes(s));
+    if (filter === 'Today') rows = rows.filter((q) => q.datetimeUtc.slice(0, 10) === today);
+    if (filter === 'This week') rows = rows.filter((q) => q.datetimeUtc >= weekAgo);
+    if (filter === 'Worked before') rows = rows.filter((q) => counts.get(q.call) > 1);
+    const list = $('#list');
+    if (!all.length) {
+      list.innerHTML = `<div class="empty">${icon.list({ size: 32, stroke: '#9AA0A6' })}<b>No contacts yet</b><span>Your log is stored on this device. Tap + to log your first contact, or import a backup in Settings.</span></div>`;
+      return;
+    }
+    if (!rows.length) { list.innerHTML = `<div class="empty"><span>No contacts match.</span></div>`; return; }
+    let lastDay = '';
+    list.innerHTML = rows.slice(0, 300).map((q) => {
+      const day = q.datetimeUtc.slice(0, 10);
+      const head = day !== lastDay ? `<div class="day">${esc(fmtDay(q.datetimeUtc))}</div>` : '';
+      lastDay = day;
+      const n = counts.get(q.call);
+      return `${head}<a class="qso raised" href="#/edit/${encodeURIComponent(q.id)}">
+        <div class="grow" style="display:flex;flex-direction:column;gap:4px">
+          <div class="row" style="gap:8px"><span class="call">${esc(q.call)}</span>${n > 1 ? `<span class="tag again" title="Worked ${n} times">×${n}</span>` : ''}</div>
+          <span class="where">${esc(q.qth || q.name || q.grid || '—')}</span>
+        </div>
+        <div class="right">
+          <div class="row" style="gap:6px">${q.band ? `<span class="tag band">${esc(q.band)}</span>` : ''}${q.mode ? `<span class="tag mode">${esc(q.mode)}</span>` : ''}</div>
+          <span class="time">${fmtTime(q.datetimeUtc)}</span>
+        </div></a>`;
+    }).join('') + (rows.length > 300 ? `<div class="empty quiet">Showing the newest 300 of ${rows.length}. Search to find older contacts.</div>` : '');
+  };
+  drawList();
+
+  $('#search').addEventListener('input', (e) => { search = e.target.value; drawList(); });
+  view.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => {
+    filter = b.dataset.f;
+    view.querySelectorAll('.chip').forEach((c) => c.setAttribute('aria-pressed', String(c === b)));
+    drawList();
+  }));
+
+  const deleted = sessionStorage.getItem('qsolog-deleted');
+  if (deleted) {
+    sessionStorage.removeItem('qsolog-deleted');
+    const { id, call } = JSON.parse(deleted);
+    toast(`Deleted ${call}`, { label: 'Undo', ms: 6000, run: async () => { await restore(db, id); ctx.go('#/'); window.dispatchEvent(new HashChangeEvent('hashchange')); } });
+  }
+}
