@@ -3,6 +3,7 @@ import { normalizeCall } from './lookup.js';
 export const DEFAULT_SETTINGS = {
   myCall: '', myGrid: '', defaultBand: '20m', defaultMode: 'SSB',
   lookupEnabled: true, lastExportAt: null, persistAsked: false,
+  timeDisplay: 'local', useDeviceLocation: true, lastPosition: null,
 };
 
 export async function getSettings(db) {

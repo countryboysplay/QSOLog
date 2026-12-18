@@ -1,8 +1,9 @@
 import { saveSettings } from '../settings.js';
 import { exportBackup, previewImport, importBackup } from '../backupStore.js';
 import { exportFilename } from '../backup.js';
-import { latLonToGrid, gridToLatLon } from '../geo.js';
-import { esc, icon, $, toast, daysAgo } from '../ui.js';
+import { gridToLatLon } from '../geo.js';
+import { refreshLocation } from '../location.js';
+import { esc, icon, $, toast, daysAgo, zoneName } from '../ui.js';
 import { VERSION } from '../version.js';
 
 export async function renderSettings(ctx) {
@@ -12,6 +13,7 @@ export async function renderSettings(ctx) {
   const persisted = navigator.storage?.persisted ? await navigator.storage.persisted().catch(() => false) : false;
   const age = daysAgo(settings.lastExportAt);
   let pending = null;
+  const dev = settings.useDeviceLocation !== false;
 
   view.innerHTML = `
   <div class="screen">
@@ -21,9 +23,25 @@ export async function renderSettings(ctx) {
       <h2 id="st-h">Station</h2>
       <div class="grid2">
         <div class="field"><label class="lbl" for="mycall">My callsign</label><input id="mycall" class="input mono" value="${esc(settings.myCall)}" placeholder="Your call" autocapitalize="characters" autocomplete="off" spellcheck="false" style="color:var(--amber);font-weight:700"></div>
-        <div class="field"><label class="lbl" for="mygrid">My grid</label><input id="mygrid" class="input mono" value="${esc(settings.myGrid)}" placeholder="EM67" autocomplete="off" spellcheck="false"></div>
+        <div class="field"><label class="lbl" for="mygrid">My grid</label><input id="mygrid" class="input mono" value="${esc(settings.myGrid)}" placeholder="EM67" autocomplete="off" spellcheck="false"${dev ? ' readonly aria-describedby="grid-note"' : ''}></div>
       </div>
-      <button type="button" class="btn" id="gps">${icon.locate({ size: 18, stroke: '#F2A900' })}Use my location for grid</button>
+      <div class="row">
+        <div class="grow" style="display:flex;flex-direction:column;gap:3px">
+          <span style="font-weight:600;font-size:14px" id="loc-h">Use this device's location</span>
+          <span class="muted" style="font-size:12px" id="grid-note">${dev ? (settings.lastPosition ? `Grid follows GPS · updated ${esc(new Date(settings.lastPosition.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}` : 'Grid follows GPS once you allow location') : 'Type your grid above'}</span>
+        </div>
+        <button type="button" class="switch inset" role="switch" id="devloc" aria-checked="${dev}" aria-labelledby="loc-h"><span></span></button>
+      </div>
+      ${dev ? `<button type="button" class="btn" id="gps">${icon.locate({ size: 18, stroke: '#F2A900' })}Update location now</button>` : ''}
+    </section>
+
+    <section class="card raised" aria-labelledby="tm-h">
+      <h2 id="tm-h">Time</h2>
+      <div class="grid2" role="group" aria-labelledby="tm-h">
+        <button type="button" class="seg" data-tz="local" aria-pressed="${settings.timeDisplay !== 'utc'}">Local (${esc(zoneName())})</button>
+        <button type="button" class="seg" data-tz="utc" aria-pressed="${settings.timeDisplay === 'utc'}">UTC</button>
+      </div>
+      <span class="quiet" style="font-size:12px">Contacts are always saved in UTC for log exchanges; this only changes how times are shown and entered.</span>
     </section>
 
     <section class="card raised" aria-labelledby="lk-h">
@@ -78,13 +96,20 @@ export async function renderSettings(ctx) {
     if (g && !gridToLatLon(g)) { toast('That grid square doesn\u2019t look right (like EM67 or EM67kr).'); return; }
     save({ myGrid: g }).then(() => toast('Grid saved.'));
   });
-  el('#gps').addEventListener('click', () => {
-    if (!navigator.geolocation) { toast('Location is not available on this device.'); return; }
-    navigator.geolocation.getCurrentPosition(async (p) => {
-      const g = latLonToGrid(p.coords.latitude, p.coords.longitude);
-      el('#mygrid').value = g; await save({ myGrid: g }); toast(`Grid set to ${g}.`);
-    }, () => toast('Could not get your location.'), { timeout: 15000, maximumAge: 300000 });
+  el('#gps')?.addEventListener('click', async () => {
+    try { const p = await refreshLocation(db, settings); ctx.settings = settings; toast(`Grid set to ${p.grid}.`); renderSettings(ctx); }
+    catch (e) { toast(e.message); }
   });
+  el('#devloc').addEventListener('click', async (e) => {
+    const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
+    await save({ useDeviceLocation: on });
+    if (on) { try { await refreshLocation(db, settings); ctx.settings = settings; } catch (err) { toast(err.message); } }
+    renderSettings(ctx);
+  });
+  view.querySelectorAll('[data-tz]').forEach((b) => b.addEventListener('click', async () => {
+    await save({ timeDisplay: b.dataset.tz });
+    view.querySelectorAll('[data-tz]').forEach((x) => x.setAttribute('aria-pressed', String(x === b)));
+  }));
   el('#lookup').addEventListener('click', async (e) => {
     const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
     e.currentTarget.setAttribute('aria-checked', String(on));

@@ -2,8 +2,9 @@ import { createQso, updateQso, getQso, softDelete, workedBefore } from '../qsos.
 import { lookupCall, normalizeCall } from '../lookup.js';
 import { bandForFreq, BAND_NAMES, defaultRst } from '../bands.js';
 import { gridToLatLon, distanceKm, bearingDeg } from '../geo.js';
+import { homePosition, refreshLocation } from '../location.js';
 import { askPersist } from '../persist.js';
-import { esc, icon, $, toast, toLocalInput, fromLocalInput, fmtShortDay } from '../ui.js';
+import { esc, icon, $, toast, toLocalInput, fromLocalInput, fmtShortDay, zoneName, pad } from '../ui.js';
 
 const MAIN_MODES = ['SSB', 'FM', 'CW', 'FT8'];
 const MORE_MODES = ['FT4', 'AM', 'RTTY', 'DIGI'];
@@ -21,6 +22,9 @@ export async function renderEntry(ctx, id) {
   };
   const f = { ...base, rstSent: base.rstSent || defaultRst(base.mode), rstRcvd: base.rstRcvd || defaultRst(base.mode) };
   let bandTouched = !!existing;
+  const utc = settings.timeDisplay === 'utc';
+  const toInput = (iso) => (utc ? (iso ? new Date(iso).toISOString().slice(0, 16) : '') : toLocalInput(iso));
+  const fromInput = (v) => (utc ? (v ? new Date(v + ':00Z').toISOString() : new Date().toISOString()) : fromLocalInput(v));
   let lookupSeq = 0;
   let lookedUp = existing ? existing.call : '';
   let pendingLookup = null;
@@ -54,9 +58,9 @@ export async function renderEntry(ctx, id) {
     </div>
 
     <div class="field">
-      <label class="lbl" for="dt">Date / time (UTC)</label>
+      <label class="lbl" for="dt">Date / time (${utc ? 'UTC' : esc(zoneName())})</label>
       <div class="row">
-        <input id="dt" type="datetime-local" class="input mono grow" value="${toLocalInput(f.datetimeUtc)}">
+        <input id="dt" type="datetime-local" class="input mono grow" value="${toInput(f.datetimeUtc)}">
         <button type="button" class="btn amber-text" id="now">Now</button>
       </div>
     </div>
@@ -90,7 +94,7 @@ export async function renderEntry(ctx, id) {
   </form>`;
 
   const el = (s) => $(s, view);
-  const me = settings.myGrid ? gridToLatLon(settings.myGrid) : null;
+  let me = homePosition(settings);
 
   const showDistance = () => {
     const there = Number.isFinite(f.lat) && f.lat !== null ? { lat: f.lat, lon: f.lon } : gridToLatLon(el('#grid').value);
@@ -145,7 +149,7 @@ export async function renderEntry(ctx, id) {
   el('#call').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el('#call').blur(); } });
   el('#lookup').addEventListener('click', () => { lookedUp = ''; doLookup(); });
   el('#grid').addEventListener('input', () => { if (f.locSource !== 'hamdb') { f.lat = null; f.lon = null; } showDistance(); });
-  el('#now').addEventListener('click', () => { el('#dt').value = toLocalInput(new Date().toISOString()); });
+  el('#now').addEventListener('click', () => { el('#dt').value = toInput(new Date().toISOString()); });
   el('#band').addEventListener('change', () => { bandTouched = true; });
   el('#freq').addEventListener('input', () => {
     const b = bandForFreq(el('#freq').value);
@@ -180,11 +184,11 @@ export async function renderEntry(ctx, id) {
     let lat = f.lat, lon = f.lon, locSource = f.locSource;
     if (lat == null && grid) { const g = gridToLatLon(grid); if (g) { lat = g.lat; lon = g.lon; locSource = 'grid'; } }
     const fields = {
-      call, datetimeUtc: fromLocalInput(el('#dt').value), freqMHz: el('#freq').value, band: el('#band').value, mode: f.mode,
+      call, datetimeUtc: fromInput(el('#dt').value), freqMHz: el('#freq').value, band: el('#band').value, mode: f.mode,
       rstSent: el('#rsts').value, rstRcvd: el('#rstr').value, name: el('#name').value, qth: el('#qth').value, grid,
       licenseClass: el('#cls').value, state: f.state, country: f.country, notes: el('#notes').value, lat, lon, locSource,
     };
-    if (!existing) Object.assign(fields, { myCall: settings.myCall, myGrid: settings.myGrid });
+    if (!existing) Object.assign(fields, { myCall: settings.myCall, myGrid: settings.myGrid, myLat: me?.lat ?? null, myLon: me?.lon ?? null });
     try {
       if (existing) await updateQso(db, existing.id, fields); else await createQso(db, fields);
     } catch (err) { toast(err.message || 'Could not save.'); return; }
@@ -197,6 +201,10 @@ export async function renderEntry(ctx, id) {
 
   showWorked();
   showDistance();
+  // Use where the phone is right now for distance and the station position on this contact.
+  if (!existing && settings.useDeviceLocation !== false) {
+    refreshLocation(db, settings).then(() => { me = homePosition(settings); showDistance(); }).catch(() => {});
+  }
   if (!existing) setTimeout(() => el('#call')?.focus(), 50);
   return () => { window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet); };
 }

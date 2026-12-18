@@ -1,5 +1,5 @@
 import { listQsos, restore } from '../qsos.js';
-import { esc, icon, fmtTime, fmtDay, daysAgo, $, toast } from '../ui.js';
+import { esc, icon, fmtTime, fmtDay, dayKey, daysAgo, $, toast } from '../ui.js';
 
 const FILTERS = ['All', 'Today', 'This week', 'Worked before'];
 let filter = 'All';
@@ -42,9 +42,10 @@ export async function renderLogbook(ctx) {
 
   const drawList = () => {
     const s = search.trim().toUpperCase();
-    const today = new Date().toISOString().slice(0, 10);
+    const mode = settings.timeDisplay;
+    const today = dayKey(new Date().toISOString(), mode);
     let rows = all.filter((q) => !s || q.call.includes(s));
-    if (filter === 'Today') rows = rows.filter((q) => q.datetimeUtc.slice(0, 10) === today);
+    if (filter === 'Today') rows = rows.filter((q) => dayKey(q.datetimeUtc, mode) === today);
     if (filter === 'This week') rows = rows.filter((q) => q.datetimeUtc >= weekAgo);
     if (filter === 'Worked before') rows = rows.filter((q) => counts.get(q.call) > 1);
     const list = $('#list');
@@ -55,8 +56,8 @@ export async function renderLogbook(ctx) {
     if (!rows.length) { list.innerHTML = `<div class="empty"><span>No contacts match.</span></div>`; return; }
     let lastDay = '';
     list.innerHTML = rows.slice(0, 300).map((q) => {
-      const day = q.datetimeUtc.slice(0, 10);
-      const head = day !== lastDay ? `<div class="day">${esc(fmtDay(q.datetimeUtc))}</div>` : '';
+      const day = dayKey(q.datetimeUtc, mode);
+      const head = day !== lastDay ? `<div class="day">${esc(fmtDay(q.datetimeUtc, mode))}</div>` : '';
       lastDay = day;
       const n = counts.get(q.call);
       return `${head}<a class="qso raised" href="#/edit/${encodeURIComponent(q.id)}">
@@ -66,7 +67,7 @@ export async function renderLogbook(ctx) {
         </div>
         <div class="right">
           <div class="row" style="gap:6px">${q.band ? `<span class="tag band">${esc(q.band)}</span>` : ''}${q.mode ? `<span class="tag mode">${esc(q.mode)}</span>` : ''}</div>
-          <span class="time">${fmtTime(q.datetimeUtc)}</span>
+          <span class="time">${fmtTime(q.datetimeUtc, mode)}</span>
         </div></a>`;
     }).join('') + (rows.length > 300 ? `<div class="empty quiet">Showing the newest 300 of ${rows.length}. Search to find older contacts.</div>` : '');
   };

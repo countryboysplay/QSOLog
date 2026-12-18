@@ -1,11 +1,10 @@
 import { listQsos } from '../qsos.js';
-import { gridToLatLon, latLonToGrid, greatCirclePoints, distanceKm } from '../geo.js';
-import { saveSettings } from '../settings.js';
-import { esc, icon, $, toast, fmtTime, fmtShortDay } from '../ui.js';
+import { greatCirclePoints, distanceKm } from '../geo.js';
+import { homePosition, refreshLocation } from '../location.js';
+import { esc, icon, $, toast, fmtTime, fmtShortDay, dayKey } from '../ui.js';
 
 const RANGES = ['Today', 'Activation', 'All time'];
 let range = 'Activation';
-let gpsHome = null;
 
 // The latest activation: contacts back from the newest one with no gap over 2 hours.
 export function lastActivation(qsos) {
@@ -18,8 +17,8 @@ export function lastActivation(qsos) {
   return out;
 }
 
-function pick(all) {
-  if (range === 'Today') { const d = new Date().toISOString().slice(0, 10); return all.filter((q) => q.datetimeUtc.slice(0, 10) === d); }
+function pick(all, mode) {
+  if (range === 'Today') { const d = dayKey(new Date().toISOString(), mode); return all.filter((q) => dayKey(q.datetimeUtc, mode) === d); }
   if (range === 'Activation') return lastActivation(all);
   return all;
 }
@@ -61,10 +60,10 @@ export async function renderMap(ctx) {
     layer = L.layerGroup().addTo(map);
   }
 
-  const home = () => gpsHome || (settings.myGrid ? gridToLatLon(settings.myGrid) : null);
+  const home = () => homePosition(settings);
 
   const draw = () => {
-    const rows = pick(all);
+    const rows = pick(all, settings.timeDisplay);
     const me = home();
     const placed = rows.filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon));
     // stats
@@ -86,7 +85,7 @@ export async function renderMap(ctx) {
     const note = $('#mapnote', view);
     const missing = rows.length - placed.length;
     const msgs = [];
-    if (!me) msgs.push('Set your grid in Settings, or tap the locate button, to draw lines from your station.');
+    if (!me) msgs.push('Allow location, or set your grid in Settings, to draw lines from your station.');
     if (missing > 0) msgs.push(`${missing} contact${missing === 1 ? '' : 's'} without a location.`);
     if (!rows.length) msgs.splice(0, msgs.length, range === 'All time' ? 'No contacts to map yet.' : `No contacts ${range === 'Today' ? 'today' : 'in this activation'}.`);
     note.hidden = !msgs.length; note.textContent = msgs.join(' ');
@@ -100,7 +99,7 @@ export async function renderMap(ctx) {
     for (const q of placed) {
       pts.push([q.lat, q.lon]);
       L.circleMarker([q.lat, q.lon], { radius: 7, color: '#1F242B', weight: 2, fillColor: '#E67E22', fillOpacity: 1 })
-        .bindPopup(`<b>${esc(q.call)}</b>${esc(q.qth || q.grid || '')}${q.band ? ` · ${esc(q.band)} ${esc(q.mode)}` : ''}<br><span class="quiet">${esc(fmtShortDay(q.datetimeUtc))} ${fmtTime(q.datetimeUtc)}${me ? ` · ${Math.round(distanceKm(me, q)).toLocaleString()} km` : ''}</span><br><a href="#/edit/${encodeURIComponent(q.id)}">Open contact</a>`)
+        .bindPopup(`<b>${esc(q.call)}</b>${esc(q.qth || q.grid || '')}${q.band ? ` · ${esc(q.band)} ${esc(q.mode)}` : ''}<br><span class="quiet">${esc(fmtShortDay(q.datetimeUtc))} ${fmtTime(q.datetimeUtc, settings.timeDisplay)}${me ? ` · ${Math.round(distanceKm(me, q)).toLocaleString()} km` : ''}</span><br><a href="#/edit/${encodeURIComponent(q.id)}">Open contact</a>`)
         .addTo(layer);
     }
     if (me) {
@@ -118,15 +117,14 @@ export async function renderMap(ctx) {
     draw();
   }));
 
-  $('#gps', view).addEventListener('click', () => {
-    if (!navigator.geolocation) { toast('Location is not available on this device.'); return; }
-    navigator.geolocation.getCurrentPosition(async (p) => {
-      gpsHome = { lat: p.coords.latitude, lon: p.coords.longitude };
-      const grid = latLonToGrid(gpsHome.lat, gpsHome.lon);
-      draw();
-      toast(`You're in ${grid}.`, { label: 'Save as my grid', ms: 8000, run: async () => { await saveSettings(db, { myGrid: grid }); settings.myGrid = grid; toast('Grid saved.'); } });
-    }, () => toast('Could not get your location.'), { enableHighAccuracy: false, timeout: 15000, maximumAge: 300000 });
-  });
+  const locate = (quiet) => refreshLocation(db, { ...settings, useDeviceLocation: true }).then((p) => {
+    if (!p) return;
+    settings.lastPosition = { lat: p.lat, lon: p.lon, at: p.at }; settings.myGrid = p.grid;
+    draw();
+    if (!quiet) toast(`You're in ${p.grid}.`);
+  }).catch((e) => { if (!quiet) toast(e.message); });
+  $('#gps', view).addEventListener('click', () => locate(false));
+  if (settings.useDeviceLocation !== false) locate(true);
 
   draw();
   setTimeout(() => map?.invalidateSize(), 50);

@@ -21,7 +21,7 @@ function clean(fields) {
   if ('datetimeUtc' in fields) out.datetimeUtc = String(fields.datetimeUtc);
   if ('freqMHz' in fields) { const f = parseFloat(fields.freqMHz); out.freqMHz = Number.isFinite(f) ? f : null; }
   if ('band' in fields) out.band = String(fields.band ?? '');
-  for (const k of ['lat', 'lon']) if (k in fields) { const v = parseFloat(fields[k]); out[k] = Number.isFinite(v) ? v : null; }
+  for (const k of ['lat', 'lon', 'myLat', 'myLon']) if (k in fields) { const v = parseFloat(fields[k]); out[k] = Number.isFinite(v) ? v : null; }
   for (const k of STR) if (k in fields) out[k] = String(fields[k] ?? '').trim();
   return out;
 }
@@ -33,7 +33,7 @@ export async function createQso(db, fields) {
   const q = {
     id: uuid(), call: '', datetimeUtc: now, freqMHz: null, band: '', mode: '', rstSent: '', rstRcvd: '',
     name: '', qth: '', state: '', country: '', grid: '', licenseClass: '', myCall: '', myGrid: '', notes: '',
-    lat: null, lon: null, locSource: '', ...c, createdAt: now, updatedAt: now, deleted: false,
+    lat: null, lon: null, locSource: '', myLat: null, myLon: null, ...c, createdAt: now, updatedAt: now, deleted: false,
   };
   if (!q.band && q.freqMHz != null) q.band = bandForFreq(q.freqMHz) || '';
   return db.put('qsos', q);

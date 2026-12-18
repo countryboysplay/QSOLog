@@ -32,10 +32,24 @@ export function toast(message, action) {
 }
 
 export const pad = (n) => String(n).padStart(2, '0');
-export const fmtTime = (iso) => { const d = new Date(iso); return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`; };
-export const fmtDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
-export const fmtShortDay = (iso) => new Date(iso).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' });
-// datetime-local value in UTC <-> ISO
-export const toLocalInput = (iso) => (iso ? iso.slice(0, 16) : '');
-export const fromLocalInput = (v) => (v ? new Date(v + ':00Z').toISOString() : new Date().toISOString());
+
+// Times are stored in UTC (the ham logging standard) and shown in the device's time zone
+// unless the user picks UTC in Settings.
+export const fmtTime = (iso, mode = 'local') => {
+  const d = new Date(iso);
+  if (mode === 'utc') return `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}Z`;
+  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+};
+export const fmtDay = (iso, mode = 'local') => new Date(iso).toLocaleDateString('en-US', { ...(mode === 'utc' ? { timeZone: 'UTC' } : {}), weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+export const fmtShortDay = (iso) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+export const localDayKey = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+export const dayKey = (iso, mode = 'local') => (mode === 'utc' ? String(iso).slice(0, 10) : localDayKey(iso));
+// <input type="datetime-local"> holds device-local wall time.
+export const toLocalInput = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return `${localDayKey(iso)}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const fromLocalInput = (v) => (v ? new Date(v).toISOString() : new Date().toISOString());
+export const zoneName = () => { try { return new Intl.DateTimeFormat('en-US', { timeZoneName: 'short' }).formatToParts(new Date()).find((p) => p.type === 'timeZoneName')?.value || 'local'; } catch { return 'local'; } };
 export const daysAgo = (iso) => (iso ? Math.floor((Date.now() - Date.parse(iso)) / 864e5) : null);
