@@ -1,5 +1,5 @@
 // QSOLog service worker: app shell offline, HamDB live, map tiles cached as viewed.
-const VERSION = 'qsolog-v1.3.0';
+const VERSION = 'qsolog-v1.3.1';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ui.js', 'js/db.js', 'js/qsos.js', 'js/settings.js', 'js/lookup.js', 'js/bands.js', 'js/geo.js',

@@ -172,12 +172,12 @@ export async function renderMap(ctx) {
     img.hidden = true; go.hidden = true; save.disabled = true; note.textContent = ''; status.textContent = 'Making your map\u2026';
     dlg.showModal();
     try {
-      const { blob, missingTiles } = await drawMapImage(rows, home(), settings.myCall);
+      const { blob, missingTiles, place } = await drawMapImage(rows, home(), settings.myCall);
       if (!dlg.open) return;
       const file = new File([blob], `qsolog-map-${dayKey(new Date().toISOString())}.png`, { type: 'image/png' });
       img.src = URL.createObjectURL(blob); img.hidden = false; status.textContent = '';
       dlg.addEventListener('close', () => URL.revokeObjectURL(img.src), { once: true });
-      note.textContent = `Shows ${range === 'All time' ? 'all your contacts' : range === 'Today' ? 'today\u2019s contacts' : 'your last activation'}. Your station is placed at the middle of its grid square, not your exact location.${missingTiles ? ' Part of the map background could not load.' : ''}`;
+      note.textContent = `Shows ${range === 'All time' ? 'all your contacts' : range === 'Today' ? 'today\u2019s contacts' : 'your last activation'}.${place ? ` Your station is placed at the middle of ${place}, not your exact location.` : ''}${missingTiles ? ' Part of the map background could not load.' : ''}`;
       save.disabled = false; save.onclick = () => downloadBlob(blob, file.name);
       go.hidden = !navigator.canShare?.({ files: [file] });
       go.onclick = () => navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') note.textContent = 'Sharing didn\u2019t work here. Save the picture instead.'; });
