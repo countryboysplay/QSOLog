@@ -15,8 +15,19 @@ export const icon = {
   locate: (o) => svg('<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>', o),
   download: (o) => svg('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', o),
   upload: (o) => svg('<path d="M12 15V4M7 9l5-5 5 5M5 20h14"/>', o),
+  share: (o) => svg('<path d="M12 15V3M8 7l4-4 4 4M6 11H5v10h14V11h-1"/>', o),
   trash: (o) => svg('<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>', o),
 };
+
+// Same width as the desktop block in app.css.
+export const deskQuery = '(min-width: 1200px)';
+export const isDesk = () => matchMedia(deskQuery).matches;
+
+export function downloadBlob(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 
 let toastTimer;
 export function toast(message, action) {

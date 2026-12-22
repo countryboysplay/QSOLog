@@ -7,8 +7,9 @@ A local-first amateur radio logbook that runs in your phone's browser and instal
 - Log contacts fast, online or off. Times are UTC.
 - Callsign lookup from [HamDB](https://hamdb.org/) fills name, QTH, grid and location (US calls).
 - Worked-before badges from your own log.
-- Contact map: your station, a pin per contact, great-circle lines, band and mode totals.
+- Contact map: your station, a pin per contact, great-circle lines, band and mode totals. Share it as a picture by text, email or any app; the picture shows only your grid square, not your exact location.
 - Works from the copy on the device, and backs up to your own server so every signed-in device shows the same log.
+- On a computer (1,200 pixels wide or more) the map fills the window with the log form under it, and the logbook becomes a full table.
 - You can also move a log by hand with **Settings › Export JSON** and **Import JSON** (imports merge; nothing is erased).
 
 ## Put it on GitHub Pages

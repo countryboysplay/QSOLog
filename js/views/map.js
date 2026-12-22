@@ -1,10 +1,13 @@
 import { listQsos } from '../qsos.js';
-import { greatCirclePoints, distanceKm } from '../geo.js';
+import { greatCirclePoints, distanceMi } from '../geo.js';
+import { drawMapImage } from '../mapImage.js';
+import { getSettings } from '../settings.js';
+import { renderEntry } from './entry.js';
 import { homePosition, refreshLocation } from '../location.js';
-import { esc, icon, $, toast, fmtTime, fmtShortDay, dayKey } from '../ui.js';
+import { esc, icon, $, toast, fmtTime, fmtShortDay, dayKey, downloadBlob, isDesk } from '../ui.js';
 
 const RANGES = ['Today', 'Activation', 'All time'];
-let range = 'Activation';
+let range = null;
 
 // The latest activation: contacts back from the newest one with no gap over 2 hours.
 export function lastActivation(qsos) {
@@ -37,7 +40,9 @@ const bars = (entries, cls) => {
 
 export async function renderMap(ctx) {
   const { db, settings, view } = ctx;
-  const all = await listQsos(db);
+  let all = await listQsos(db);
+  const desk = isDesk();
+  range ??= desk ? 'All time' : 'Activation';
   view.innerHTML = `
   <div class="screen map-screen">
     <div class="mapwrap">
@@ -47,22 +52,48 @@ export async function renderMap(ctx) {
         <div class="ranges inset" role="group" aria-label="Time range">${RANGES.map((r) => `<button type="button" data-r="${r}" aria-pressed="${r === range}">${r}</button>`).join('')}</div>
       </div>
       <div class="mapnote raised" id="mapnote" hidden></div>
+      <button type="button" class="mapbtn raised" id="share" aria-label="Share map as a picture">${icon.share({ size: 22 })}<span class="desk-only">Share map</span></button>
       <button type="button" class="mapbtn raised" id="gps" aria-label="Use my current location">${icon.locate({ size: 22, stroke: '#F2A900' })}</button>
+      ${desk ? '<section class="latest raised" aria-labelledby="lt-h"><div class="row" style="justify-content:space-between"><h2 id="lt-h">Latest contacts</h2><a href="#/">Full logbook</a></div><div id="latest"></div></section>' : ''}
     </div>
     <section class="summary raised" id="summary" aria-label="Summary"></section>
-  </div>`;
+    ${desk ? '<div id="strip"></div>' : ''}
+  </div>
+  <dialog id="share-dlg" aria-labelledby="share-h" style="width:min(640px,calc(100vw - 32px))">
+    <form method="dialog">
+      <h2 id="share-h" style="font-size:18px">Share map</h2>
+      <div class="inset" style="border-radius:14px;overflow:hidden;aspect-ratio:6/5;display:flex;align-items:center;justify-content:center"><span class="muted" id="share-status" role="status"></span><img id="share-img" alt="Your contact map as a picture" style="width:100%;display:block" hidden></div>
+      <span class="quiet" id="share-note" style="font-size:12px"></span>
+      <div class="grid2"><button type="button" class="btn primary" id="share-go" hidden>Share</button><button type="button" class="btn" id="share-save" disabled>Save picture</button></div>
+      <button class="btn" value="close">Close</button>
+    </form>
+  </dialog>`;
+
+  // Before the map, so the map opens at its final size.
+  const offEntry = desk ? await renderEntry({ ...ctx, view: $('#strip', view), onSaved: () => reload() }, null) : null;
 
   const L = window.L;
   let map = null, layer = null;
   if (L) {
-    map = L.map($('#map', view), { zoomControl: false, attributionControl: true, worldCopyJump: true }).setView([39, -96], 3);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, attribution: '© OpenStreetMap contributors' }).addTo(map);
+    map = L.map($('#map', view), { zoomControl: false, attributionControl: true, worldCopyJump: true, zoomSnap: desk ? 0.5 : 1 }).setView([39, -96], 3);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18, crossOrigin: true, attribution: '© OpenStreetMap contributors' }).addTo(map);
     layer = L.layerGroup().addTo(map);
   }
 
   const home = () => homePosition(settings);
 
+  const drawLatest = () => {
+    const me = home();
+    $('#latest', view).innerHTML = all.slice(0, 7).map((q) => {
+      const far = me && Number.isFinite(q.lat) && Number.isFinite(q.lon) ? `${Math.round(distanceMi(me, q)).toLocaleString()} mi` : '';
+      return `<a href="#/edit/${encodeURIComponent(q.id)}"><span class="grow"><b class="mono">${esc(q.call)}</b><span class="muted">${esc([q.qth || q.name || q.grid, far].filter(Boolean).join(' · ') || '—')}</span></span>
+        <span class="side">${q.band || q.mode ? `<span class="tag band">${esc([q.band, q.mode].filter(Boolean).join(' '))}</span>` : ''}<span class="muted">${esc(fmtShortDay(q.datetimeUtc))}, ${fmtTime(q.datetimeUtc, settings.timeDisplay)}</span></span></a>`;
+    }).join('') || '<p class="muted">No contacts yet. Log your first one below.</p>';
+  };
+
   const draw = () => {
+    if (!$('#summary', view)) return; // the screen was left while data or a location was loading
+    if (desk) drawLatest();
     const rows = pick(all, settings.timeDisplay);
     const me = home();
     const placed = rows.filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon));
@@ -71,7 +102,13 @@ export async function renderMap(ctx) {
     const spanH = times.length > 1 ? (Math.max(...times) - Math.min(...times)) / 36e5 : 0;
     const rate = rows.length < 2 ? rows.length : rows.length / Math.max(spanH, 0.25);
     const countries = new Set(rows.map((q) => q.country).filter(Boolean));
-    $('#summary', view).innerHTML = `
+    const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+    const stat = (n, label, color) => `<div><b class="mono" style="color:var(${color})">${n.toLocaleString()}</b> ${label}</div>`;
+    if (desk) $('#summary', view).innerHTML = stat(rows.length, rows.length === 1 ? 'contact' : 'contacts', '--text')
+      + stat(all.filter((q) => q.datetimeUtc >= weekAgo).length, 'this week', '--blue-text')
+      + stat(new Set(rows.map((q) => q.state).filter(Boolean)).size, 'states', '--amber')
+      + (me && placed.length ? stat(Math.round(Math.max(...placed.map((q) => distanceMi(me, q)))), 'miles farthest', '--text') : '');
+    else $('#summary', view).innerHTML = `
       <div class="grid3">
         <div class="stat tile inset"><b>${rows.length}</b><span>Contacts</span></div>
         <div class="stat tile inset"><b style="color:var(--amber)">${rate ? rate.toFixed(1) : '0'}</b><span>Per hour</span></div>
@@ -99,7 +136,7 @@ export async function renderMap(ctx) {
     for (const q of placed) {
       pts.push([q.lat, q.lon]);
       L.circleMarker([q.lat, q.lon], { radius: 7, color: '#1F242B', weight: 2, fillColor: '#E67E22', fillOpacity: 1 })
-        .bindPopup(`<b>${esc(q.call)}</b>${esc(q.qth || q.grid || '')}${q.band ? ` · ${esc(q.band)} ${esc(q.mode)}` : ''}<br><span class="quiet">${esc(fmtShortDay(q.datetimeUtc))} ${fmtTime(q.datetimeUtc, settings.timeDisplay)}${me ? ` · ${Math.round(distanceKm(me, q)).toLocaleString()} km` : ''}</span><br><a href="#/edit/${encodeURIComponent(q.id)}">Open contact</a>`)
+        .bindPopup(`<b>${esc(q.call)}</b>${esc(q.qth || q.grid || '')}${q.band ? ` · ${esc(q.band)} ${esc(q.mode)}` : ''}<br><span class="quiet">${esc(fmtShortDay(q.datetimeUtc))} ${fmtTime(q.datetimeUtc, settings.timeDisplay)}${me ? ` · ${Math.round(distanceMi(me, q)).toLocaleString()} mi` : ''}</span><br><a href="#/edit/${encodeURIComponent(q.id)}">Open contact</a>`)
         .addTo(layer);
     }
     if (me) {
@@ -107,7 +144,7 @@ export async function renderMap(ctx) {
       L.circleMarker([me.lat, me.lon], { radius: 20, stroke: false, fillColor: '#F2A900', fillOpacity: 0.18, interactive: false }).addTo(layer);
       L.circleMarker([me.lat, me.lon], { radius: 8, color: '#1F242B', weight: 3, fillColor: '#F2A900', fillOpacity: 1 }).bindPopup('<b>My station</b>').addTo(layer);
     }
-    if (pts.length > 1) map.fitBounds(pts, { padding: [40, 70], maxZoom: 9 });
+    if (pts.length > 1) map.fitBounds(pts, desk ? { paddingTopLeft: [50, 70], paddingBottomRight: [390, 30], maxZoom: 9 } : { padding: [40, 70], maxZoom: 9 }); // clear of the panels
     else if (pts.length === 1) map.setView(pts[0], 6);
   };
 
@@ -126,7 +163,33 @@ export async function renderMap(ctx) {
   $('#gps', view).addEventListener('click', () => locate(false));
   if (settings.useDeviceLocation !== false) locate(true);
 
+  // The picture is made first and shared on a second tap: phones only open the share sheet straight from a tap.
+  const dlg = $('#share-dlg', view);
+  $('#share', view).addEventListener('click', async () => {
+    const rows = pick(all, settings.timeDisplay);
+    if (!rows.some((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon))) { toast('No contacts with a location to share here. Try All time.'); return; }
+    const img = $('#share-img', view), note = $('#share-note', view), status = $('#share-status', view), go = $('#share-go', view), save = $('#share-save', view);
+    img.hidden = true; go.hidden = true; save.disabled = true; note.textContent = ''; status.textContent = 'Making your map\u2026';
+    dlg.showModal();
+    try {
+      const { blob, missingTiles } = await drawMapImage(rows, home(), settings.myCall);
+      if (!dlg.open) return;
+      const file = new File([blob], `qsolog-map-${dayKey(new Date().toISOString())}.png`, { type: 'image/png' });
+      img.src = URL.createObjectURL(blob); img.hidden = false; status.textContent = '';
+      dlg.addEventListener('close', () => URL.revokeObjectURL(img.src), { once: true });
+      note.textContent = `Shows ${range === 'All time' ? 'all your contacts' : range === 'Today' ? 'today\u2019s contacts' : 'your last activation'}. Your station is placed at the middle of its grid square, not your exact location.${missingTiles ? ' Part of the map background could not load.' : ''}`;
+      save.disabled = false; save.onclick = () => downloadBlob(blob, file.name);
+      go.hidden = !navigator.canShare?.({ files: [file] });
+      go.onclick = () => navigator.share({ files: [file] }).catch((e) => { if (e.name !== 'AbortError') note.textContent = 'Sharing didn\u2019t work here. Save the picture instead.'; });
+    } catch { status.textContent = 'Could not make the picture. Close this and try again.'; }
+  });
+
+  // The log form shares this settings object, so a callsign synced from another device reaches it too.
+  const reload = async () => { Object.assign(settings, await getSettings(db)); all = await listQsos(db); draw(); };
+  const onSync = (e) => { if (e.detail.changed) reload(); };
+  window.addEventListener('qsolog-sync', onSync);
+
   draw();
   setTimeout(() => map?.invalidateSize(), 50);
-  return () => { map?.remove(); };
+  return () => { window.removeEventListener('qsolog-sync', onSync); offEntry?.(); map?.remove(); map = null; };
 }

@@ -1,6 +1,8 @@
 import { listQsos, restore } from '../qsos.js';
 import { pendingCount, status } from '../sync.js';
-import { esc, icon, fmtTime, fmtDay, dayKey, daysAgo, $, toast } from '../ui.js';
+import { distanceMi } from '../geo.js';
+import { homePosition } from '../location.js';
+import { esc, icon, fmtShortDay, fmtTime, fmtDay, dayKey, daysAgo, $, toast } from '../ui.js';
 
 const FILTERS = ['All', 'Today', 'This week', 'Worked before'];
 let filter = 'All';
@@ -23,12 +25,12 @@ export async function renderLogbook(ctx) {
   }
 
   view.innerHTML = `
-  <div class="screen">
-    <div class="row" style="justify-content:space-between">
+  <div class="screen log">
+    <div class="row phone-only" style="justify-content:space-between">
       <img class="brand" src="assets/logo-horizontal.svg" alt="QSOLog, amateur radio logbook">
       <a href="#/settings" class="callchip inset" aria-label="Station settings">${esc(settings.myCall || 'SET CALL')}</a>
     </div>
-    <div class="raised grid3" style="border-radius:22px;padding:16px 18px">
+    <div class="raised grid3 totals">
       <div class="stat"><b>${all.length}</b><span>Contacts</span></div>
       <div class="stat"><b style="color:var(--blue-text)">${all.filter((q) => q.datetimeUtc >= weekAgo).length}</b><span>This week</span></div>
       <div class="stat"><b style="color:var(--amber)">${states.size}</b><span>States</span></div>
@@ -48,6 +50,8 @@ export async function renderLogbook(ctx) {
   const counts = new Map();
   for (const q of all) counts.set(q.call, (counts.get(q.call) || 0) + 1);
 
+  const me = homePosition(settings);
+  const thisYear = new Date().getFullYear();
   const drawList = () => {
     const s = search.trim().toUpperCase();
     const mode = settings.timeDisplay;
@@ -63,12 +67,13 @@ export async function renderLogbook(ctx) {
     }
     if (!rows.length) { list.innerHTML = `<div class="empty"><span>No contacts match.</span></div>`; return; }
     let lastDay = '';
-    list.innerHTML = rows.slice(0, 300).map((q) => {
+    const head = `<div class="cells head">${['Date and time', 'Callsign', 'Name', 'QTH', 'Band', 'Mode', 'RST sent / rcvd', 'Grid', 'Miles'].map((h) => `<span>${h}</span>`).join('')}</div>`;
+    list.innerHTML = head + rows.slice(0, 300).map((q) => {
       const day = dayKey(q.datetimeUtc, mode);
-      const head = day !== lastDay ? `<div class="day">${esc(fmtDay(q.datetimeUtc, mode))}</div>` : '';
+      const dayHead = day !== lastDay ? `<div class="day">${esc(fmtDay(q.datetimeUtc, mode))}</div>` : '';
       lastDay = day;
       const n = counts.get(q.call);
-      return `${head}<a class="qso raised" href="#/edit/${encodeURIComponent(q.id)}">
+      return `${dayHead}<a class="qso raised" href="#/edit/${encodeURIComponent(q.id)}">
         <div class="grow" style="display:flex;flex-direction:column;gap:4px">
           <div class="row" style="gap:8px"><span class="call">${esc(q.call)}</span>${n > 1 ? `<span class="tag again" title="Worked ${n} times">×${n}</span>` : ''}</div>
           <span class="where">${esc(q.qth || q.name || q.grid || '—')}</span>
@@ -76,6 +81,14 @@ export async function renderLogbook(ctx) {
         <div class="right">
           <div class="row" style="gap:6px">${q.band ? `<span class="tag band">${esc(q.band)}</span>` : ''}${q.mode ? `<span class="tag mode">${esc(q.mode)}</span>` : ''}</div>
           <span class="time">${fmtTime(q.datetimeUtc, mode)}</span>
+        </div>
+        <div class="cells">
+          <span class="muted">${esc(mode === 'utc' ? q.datetimeUtc.slice(0, 10) : fmtShortDay(q.datetimeUtc) + (new Date(q.datetimeUtc).getFullYear() === thisYear ? '' : `, ${new Date(q.datetimeUtc).getFullYear()}`))}, ${fmtTime(q.datetimeUtc, mode)}</span>
+          <span><b class="mono">${esc(q.call)}</b>${n > 1 ? ` <span class="tag again">×${n}</span>` : ''}</span>
+          <span>${esc(q.name)}</span><span>${esc(q.qth)}</span>
+          <span>${q.band ? `<span class="tag band">${esc(q.band)}</span>` : ''}</span><span>${q.mode ? `<span class="tag mode">${esc(q.mode)}</span>` : ''}</span>
+          <span class="mono">${esc([q.rstSent, q.rstRcvd].filter(Boolean).join(' / '))}</span><span class="mono" style="color:var(--blue-text)">${esc(q.grid)}</span>
+          <span class="mono">${me && Number.isFinite(q.lat) && Number.isFinite(q.lon) ? Math.round(distanceMi(me, q)).toLocaleString() : ''}</span>
         </div></a>`;
     }).join('') + (rows.length > 300 ? `<div class="empty quiet">Showing the newest 300 of ${rows.length}. Search to find older contacts.</div>` : '');
   };

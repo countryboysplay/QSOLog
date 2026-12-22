@@ -4,7 +4,7 @@ import { exportFilename } from '../backup.js';
 import { gridToLatLon } from '../geo.js';
 import { refreshLocation } from '../location.js';
 import { signIn, signOut, requestSync, pendingCount, status } from '../sync.js';
-import { esc, icon, $, toast, daysAgo, zoneName } from '../ui.js';
+import { esc, icon, $, toast, daysAgo, zoneName, downloadBlob } from '../ui.js';
 import { VERSION } from '../version.js';
 
 let onSync = null;
@@ -19,7 +19,7 @@ export async function renderSettings(ctx) {
   const dev = settings.useDeviceLocation !== false;
 
   view.innerHTML = `
-  <div class="screen">
+  <div class="screen settings">
     <h1 style="font-size:26px">Settings</h1>
 
     <section class="card raised" aria-labelledby="st-h">
@@ -181,9 +181,7 @@ export async function renderSettings(ctx) {
     if (asFile && standalone && navigator.canShare?.({ files: [asFile] })) {
       try { await navigator.share({ files: [asFile], title: name }); } catch (err) { if (err?.name === 'AbortError') return; }
     } else {
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click();
-      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+      downloadBlob(blob, name);
     }
     toast(`Exported ${file.qsos.length} contacts.`);
     ctx.settings = settings = { ...settings, lastExportAt: file.exportedAt };

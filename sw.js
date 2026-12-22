@@ -1,9 +1,9 @@
 // QSOLog service worker: app shell offline, HamDB live, map tiles cached as viewed.
-const VERSION = 'qsolog-v1.2.0';
+const VERSION = 'qsolog-v1.3.0';
 const SHELL = [
   './', 'index.html', 'manifest.webmanifest', 'css/app.css',
   'js/app.js', 'js/ui.js', 'js/db.js', 'js/qsos.js', 'js/settings.js', 'js/lookup.js', 'js/bands.js', 'js/geo.js',
-  'js/backup.js', 'js/backupStore.js', 'js/persist.js', 'js/version.js', 'js/location.js', 'js/sync.js',
+  'js/backup.js', 'js/backupStore.js', 'js/persist.js', 'js/version.js', 'js/location.js', 'js/sync.js', 'js/mapImage.js',
   'js/views/logbook.js', 'js/views/entry.js', 'js/views/map.js', 'js/views/settings.js',
   'vendor/leaflet/leaflet.js', 'vendor/leaflet/leaflet.css',
   'fonts/inter-latin-400-normal.woff2', 'fonts/inter-latin-500-normal.woff2', 'fonts/inter-latin-600-normal.woff2',
@@ -39,11 +39,12 @@ self.addEventListener('fetch', (e) => {
   if (url.hostname.endsWith('tile.openstreetmap.org')) {
     e.respondWith((async () => {
       const cache = await caches.open(TILES);
-      const hit = await cache.match(e.request);
+      let hit = await cache.match(e.request);
+      if (hit?.type === 'opaque' && e.request.mode === 'cors') hit = undefined; // saved by versions before 1.3; unusable in a picture
       const net = fetch(e.request).then(async (res) => {
         if (res.ok || res.type === 'opaque') { await cache.put(e.request, res.clone()); trimTiles(cache); }
         return res;
-      }).catch(() => hit);
+      }).catch(() => hit || Response.error());
       return hit || net;
     })());
     return;

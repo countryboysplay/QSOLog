@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "inter",
+        "createdAt": "2026-12-22T15:48:40.141Z",
+        "reason": "Design spec 2026-12-18, Type section: Inter is the documented interface font, bundled in the repo"
+      },
+      {
+        "rule": "dark-glow",
+        "value": "*",
+        "files": [
+          "index.html"
+        ],
+        "createdAt": "2026-12-22T15:48:40.339Z",
+        "reason": "False positive: coloured shadows are the main button's inset highlight and unblurred focus/warning rings, documented in design spec 2026-12-18; no halo"
+      }
+    ]
+  }
+}

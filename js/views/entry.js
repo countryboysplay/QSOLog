@@ -1,7 +1,7 @@
 import { createQso, updateQso, getQso, softDelete, workedBefore } from '../qsos.js';
 import { lookupCall, normalizeCall } from '../lookup.js';
 import { bandForFreq, BAND_NAMES, defaultRst } from '../bands.js';
-import { gridToLatLon, distanceKm, bearingDeg } from '../geo.js';
+import { gridToLatLon, distanceMi, bearingDeg } from '../geo.js';
 import { homePosition, refreshLocation } from '../location.js';
 import { askPersist } from '../persist.js';
 import { esc, icon, $, toast, toLocalInput, fromLocalInput, fmtShortDay, zoneName, pad } from '../ui.js';
@@ -10,6 +10,7 @@ const MAIN_MODES = ['SSB', 'FM', 'CW', 'FT8'];
 const MORE_MODES = ['FT4', 'AM', 'RTTY', 'DIGI'];
 // Kept between "Save & next" entries.
 let carry = null;
+let offNet = null;
 
 export async function renderEntry(ctx, id) {
   const { db, settings, view, go } = ctx;
@@ -94,11 +95,12 @@ export async function renderEntry(ctx, id) {
   </form>`;
 
   const el = (s) => $(s, view);
+  let timeTouched = !!existing;
   let me = homePosition(settings);
 
   const showDistance = () => {
     const there = Number.isFinite(f.lat) && f.lat !== null ? { lat: f.lat, lon: f.lon } : gridToLatLon(el('#grid').value);
-    el('#dist').textContent = me && there ? `${Math.round(distanceKm(me, there)).toLocaleString()} km · ${Math.round(bearingDeg(me, there))}°` : '—';
+    el('#dist').textContent = me && there ? `${Math.round(distanceMi(me, there)).toLocaleString()} mi · ${Math.round(bearingDeg(me, there))}°` : '—';
   };
 
   const showWorked = async () => {
@@ -144,7 +146,12 @@ export async function renderEntry(ctx, id) {
   };
 
   let wbTimer;
-  el('#call').addEventListener('input', () => { clearTimeout(wbTimer); wbTimer = setTimeout(showWorked, 250); f.lat = null; f.lon = null; f.locSource = ''; });
+  el('#call').addEventListener('input', () => {
+    // The form can sit open for hours: a new contact starts when its callsign is typed.
+    if (!timeTouched) el('#dt').value = toInput(new Date().toISOString());
+    clearTimeout(wbTimer); wbTimer = setTimeout(showWorked, 250); f.lat = null; f.lon = null; f.locSource = '';
+  });
+  el('#dt').addEventListener('input', () => { timeTouched = true; });
   el('#call').addEventListener('change', doLookup);
   el('#call').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); el('#call').blur(); } });
   el('#lookup').addEventListener('click', () => { lookedUp = ''; doLookup(); });
@@ -166,6 +173,8 @@ export async function renderEntry(ctx, id) {
   el('#modes').addEventListener('click', (e) => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
   el('#more-mode').addEventListener('change', (e) => { if (e.target.value) setMode(e.target.value); });
   const onNet = () => { const n = el('#net'); if (!n) return; n.className = `status-dot${navigator.onLine ? '' : ' off'}`; n.lastChild.textContent = navigator.onLine ? 'Online' : 'Offline'; };
+  offNet?.(); // "Save & next" draws the form again without leaving the screen
+  offNet = () => { window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet); offNet = null; };
   window.addEventListener('online', onNet); window.addEventListener('offline', onNet);
 
   el('#del')?.addEventListener('click', async () => {
@@ -196,7 +205,8 @@ export async function renderEntry(ctx, id) {
     const next = e.submitter?.dataset.next;
     carry = { freqMHz: fields.freqMHz, band: fields.band, mode: fields.mode };
     toast(`Saved ${call}`);
-    if (next) { await renderEntry(ctx, null); $('#call', view).focus(); } else go('#/');
+    ctx.onSaved?.();
+    if (next || ctx.onSaved) { await renderEntry(ctx, null); $('#call', view).focus(); } else go('#/');
   });
 
   showWorked();
@@ -206,5 +216,5 @@ export async function renderEntry(ctx, id) {
     refreshLocation(db, settings).then(() => { me = homePosition(settings); showDistance(); }).catch(() => {});
   }
   if (!existing) setTimeout(() => el('#call')?.focus(), 50);
-  return () => { window.removeEventListener('online', onNet); window.removeEventListener('offline', onNet); };
+  return () => offNet?.();
 }

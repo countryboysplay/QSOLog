@@ -247,7 +247,8 @@ Shadows alone don’t show what’s tappable, so every focused or selected contr
 - Designed at iPhone 16 Pro Max size, 440 × 956.
 - Widths are fluid down to 360 px; nothing is fixed to the 440 frame.
 - `viewport-fit=cover` with `env(safe-area-inset-*)` padding keeps content clear of the Dynamic Island and home bar.
-- On tablets and desktop the content sits in a centred column up to 560 px wide.
+- Under 1200 px wide the content sits in a centred column up to 560 px wide.
+- From 1200 px (version 1.3) the navigation is a header, the map is the home screen with totals, latest contacts and a two-row log form around it, the logbook is a table, and settings sit in two columns. It is the same markup, laid out by one block in `app.css`.
 
 ### Components
 
