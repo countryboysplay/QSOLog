@@ -33,10 +33,11 @@ export function parseHamdb(json) {
 export function parseHamqth(c) {
   if (!c || !c.callsign) return { found: false };
   const state = clean(c.region?.usState);
+  const qth = clean(c.qth);
   return {
     found: true, by: 'hamqth',
     name: clean(c.name) || clean(c.nick), // the full name is empty when the station hides it
-    qth: [clean(c.qth), state].filter(Boolean).join(', '),
+    qth: qth.toUpperCase().split(/[\s,]+/).pop() === state.toUpperCase() ? qth : [qth, state].filter(Boolean).join(', '), // many people type the state themselves
     state,
     country: clean(c.country),
     grid: clean(c.location?.grid),

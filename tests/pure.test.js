@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bandForFreq } from '../js/bands.js';
 import { gridToLatLon, latLonToGrid, distanceKm, bearingDeg, greatCirclePoints } from '../js/geo.js';
-import { normalizeCall, parseHamdb } from '../js/lookup.js';
+import { normalizeCall, parseHamdb, parseHamqth } from '../js/lookup.js';
 import { buildExport, validateImport, planMerge } from '../js/backup.js';
 
 test('bandForFreq maps frequencies to bands', () => {
@@ -53,6 +53,11 @@ test('parseHamdb handles found and not found', () => {
   const nf = parseHamdb({ hamdb: { callsign: { call: 'NOT_FOUND' }, messages: { status: 'NOT_FOUND' } } });
   assert.equal(nf.found, false);
   assert.equal(parseHamdb(null).found, false);
+});
+
+test('HamQTH adds the state to the QTH only when it is missing', () => {
+  const qth = (v) => parseHamqth({ callsign: 'KR4RVF', qth: v, region: { usState: 'KY' } }).qth;
+  assert.deepEqual(['Owensboro', 'Owensboro, KY', 'Owensboro ky', '', null].map(qth), ['Owensboro, KY', 'Owensboro, KY', 'Owensboro ky', 'KY', 'KY']);
 });
 
 const q = (id, updatedAt, extra = {}) => ({ id, call: 'W1AW', datetimeUtc: '2026-12-18T15:00:00Z', updatedAt, ...extra });
