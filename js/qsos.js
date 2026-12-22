@@ -4,11 +4,13 @@ import { normalizeCall } from './lookup.js';
 const uuid = () => (globalThis.crypto?.randomUUID ? crypto.randomUUID() :
   'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); }));
 
-// Monotonic ISO timestamp so two edits in the same millisecond still order.
+// Monotonic ISO timestamp so two edits in the same millisecond still order. `after` keeps an edit
+// newer than the version it replaces, even if that came from a device whose clock runs ahead.
 let lastStamp = '';
-export function stamp() {
+export function stamp(after = '') {
   let s = new Date().toISOString();
-  if (s <= lastStamp) s = new Date(Date.parse(lastStamp) + 1).toISOString();
+  const floor = Date.parse(after) && after > lastStamp ? after : lastStamp;
+  if (s <= floor) s = new Date(Date.parse(floor) + 1).toISOString();
   lastStamp = s;
   return s;
 }
@@ -44,7 +46,7 @@ export const getQso = (db, id) => db.get('qsos', id);
 export async function updateQso(db, id, fields) {
   const cur = await db.get('qsos', id);
   if (!cur) throw new Error('Contact not found');
-  const next = { ...cur, ...clean(fields), updatedAt: stamp() };
+  const next = { ...cur, ...clean(fields), updatedAt: stamp(cur.updatedAt) };
   if (!next.call) throw new Error('Callsign is required');
   return db.put('qsos', next);
 }
@@ -53,7 +55,7 @@ export const softDelete = (db, id) => setDeleted(db, id, true);
 export const restore = (db, id) => setDeleted(db, id, false);
 async function setDeleted(db, id, deleted) {
   const cur = await db.get('qsos', id);
-  if (cur) await db.put('qsos', { ...cur, deleted, updatedAt: stamp() });
+  if (cur) await db.put('qsos', { ...cur, deleted, updatedAt: stamp(cur.updatedAt) });
 }
 
 const cmp = (x, y) => (x < y ? -1 : x > y ? 1 : 0);

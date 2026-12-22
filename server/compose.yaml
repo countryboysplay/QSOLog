@@ -1,0 +1,18 @@
+services:
+  qsolog:
+    image: python:3.12-slim
+    container_name: qsolog
+    restart: unless-stopped
+    init: true
+    user: "999:1000" # jonathan:samba, owner of the data folder
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    command: python -u /app/server.py
+    environment:
+      PYTHONDONTWRITEBYTECODE: "1"
+    ports:
+      - "127.0.0.1:8640:8000" # only cloudflared (host network) can reach it
+    volumes:
+      - ./server.py:/app/server.py:ro
+      - /opt/media-stack/qsolog:/data # inside the nightly backup

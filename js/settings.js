@@ -1,9 +1,12 @@
 import { normalizeCall } from './lookup.js';
+import { stamp } from './qsos.js';
 
 export const DEFAULT_SETTINGS = {
   myCall: '', myGrid: '', defaultBand: '20m', defaultMode: 'SSB',
   lookupEnabled: true, lastExportAt: null, persistAsked: false,
   timeDisplay: 'local', useDeviceLocation: true, lastPosition: null,
+  myCallAt: null, // when the callsign was last changed, so the newest one wins across devices
+  sync: null, // { user, token, since, epoch, at } while signed in to the server
 };
 
 export async function getSettings(db) {
@@ -15,7 +18,7 @@ export async function getSettings(db) {
 
 export async function saveSettings(db, patch) {
   const p = { ...patch };
-  if ('myCall' in p) p.myCall = normalizeCall(p.myCall);
+  if ('myCall' in p) { p.myCall = normalizeCall(p.myCall); p.myCallAt = stamp((await getSettings(db)).myCallAt || ''); }
   if ('myGrid' in p) p.myGrid = String(p.myGrid || '').trim();
   await db.putMany('settings', Object.entries(p).map(([key, value]) => ({ key, value })));
   return getSettings(db);

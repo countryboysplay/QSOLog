@@ -1,4 +1,5 @@
 import { listQsos, restore } from '../qsos.js';
+import { pendingCount, status } from '../sync.js';
 import { esc, icon, fmtTime, fmtDay, dayKey, daysAgo, $, toast } from '../ui.js';
 
 const FILTERS = ['All', 'Today', 'This week', 'Worked before'];
@@ -12,7 +13,14 @@ export async function renderLogbook(ctx) {
   const states = new Set(all.map((q) => q.state).filter(Boolean));
   const sinceExport = settings.lastExportAt ? all.filter((q) => q.updatedAt > settings.lastExportAt).length : all.length;
   const age = daysAgo(settings.lastExportAt);
-  const remind = sinceExport > 0 && (age === null || age >= 7);
+  let remind = '';
+  if (settings.sync) {
+    const waiting = await pendingCount(db);
+    if (status.signedOut) remind = 'Backup is paused. Sign in to your server again.';
+    else if (waiting && daysAgo(settings.sync.at) !== 0) remind = `${waiting} contact${waiting === 1 ? '' : 's'} not backed up to your server yet`;
+  } else if (sinceExport > 0 && (age === null || age >= 7)) {
+    remind = `${sinceExport} contact${sinceExport === 1 ? '' : 's'} not backed up ${age === null ? '(never exported)' : `(last export ${age} days ago)`}`;
+  }
 
   view.innerHTML = `
   <div class="screen">
@@ -26,8 +34,8 @@ export async function renderLogbook(ctx) {
       <div class="stat"><b style="color:var(--amber)">${states.size}</b><span>States</span></div>
     </div>
     ${remind ? `<div class="banner raised" role="status">${icon.warn({ size: 22, stroke: '#E67E22' })}
-      <div class="grow">${sinceExport} contact${sinceExport === 1 ? '' : 's'} not backed up ${age === null ? '(never exported)' : `(last export ${age} days ago)`}</div>
-      <a href="#/settings" style="font-weight:700;font-size:13px;padding:10px 4px">Export</a></div>` : ''}
+      <div class="grow">${remind}</div>
+      <a href="#/settings" style="font-weight:700;font-size:13px;padding:10px 4px">Back up</a></div>` : ''}
     <label class="search inset">${icon.search({ size: 18, stroke: '#9AA0A6' })}
       <input type="search" id="search" placeholder="Search callsign" aria-label="Search callsign" autocapitalize="characters" autocomplete="off" spellcheck="false" value="${esc(search)}">
     </label>
@@ -50,7 +58,7 @@ export async function renderLogbook(ctx) {
     if (filter === 'Worked before') rows = rows.filter((q) => counts.get(q.call) > 1);
     const list = $('#list');
     if (!all.length) {
-      list.innerHTML = `<div class="empty">${icon.list({ size: 32, stroke: '#9AA0A6' })}<b>No contacts yet</b><span>Your log is stored on this device. Tap + to log your first contact, or import a backup in Settings.</span></div>`;
+      list.innerHTML = `<div class="empty">${icon.list({ size: 32, stroke: '#9AA0A6' })}<b>No contacts yet</b><span>Your log is stored on this device. Tap + to log your first contact, or sign in to your server in Settings to bring your log here.</span></div>`;
       return;
     }
     if (!rows.length) { list.innerHTML = `<div class="empty"><span>No contacts match.</span></div>`; return; }

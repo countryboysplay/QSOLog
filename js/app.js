@@ -1,5 +1,6 @@
 import { openDB } from './db.js';
 import { getSettings, saveSettings } from './settings.js';
+import { requestSync } from './sync.js';
 import { icon, toast, $ } from './ui.js';
 import { renderLogbook } from './views/logbook.js';
 import { renderEntry } from './views/entry.js';
@@ -39,6 +40,19 @@ async function route() {
   window.scrollTo(0, 0);
 }
 
+// Back up after every contact change, on opening the app, and when the network or the app comes back.
+function autoSync() {
+  const run = () => requestSync(state.db);
+  state.db.onWrite = run;
+  window.addEventListener('online', run);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) run(); });
+  window.addEventListener('qsolog-sync', (e) => {
+    // Show contacts that came from another device, but never redraw under someone who is typing.
+    if (e.detail.changed && ['', '#/', '#/map'].includes(location.hash) && document.activeElement?.tagName !== 'INPUT') route();
+  });
+  run();
+}
+
 function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
   navigator.serviceWorker.register('sw.js').then((reg) => {
@@ -62,6 +76,7 @@ async function start() {
   }
   window.addEventListener('hashchange', route);
   await route();
+  autoSync();
   registerSW();
 }
 

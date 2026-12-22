@@ -25,14 +25,18 @@ export function openDB(name = 'hamlog') {
 
 function wrap(idb) {
   const store = (name, mode = 'readonly') => idb.transaction(name, mode).objectStore(name);
-  return {
+  // Every contact write goes through put/putMany; onWrite lets sync follow them.
+  const wrote = (s) => { if (s === 'qsos') api.onWrite?.(); };
+  const api = {
     raw: idb,
+    onWrite: null,
     get: (s, key) => req(store(s).get(key)),
     getAll: (s) => req(store(s).getAll()),
     getByIndex: (s, index, value) => req(store(s).index(index).getAll(value)),
-    put: async (s, val) => { const tx = idb.transaction(s, 'readwrite'); tx.objectStore(s).put(val); await done(tx); return val; },
-    putMany: async (s, vals) => { const tx = idb.transaction(s, 'readwrite'); const st = tx.objectStore(s); for (const v of vals) st.put(v); await done(tx); },
+    put: async (s, val) => { const tx = idb.transaction(s, 'readwrite'); tx.objectStore(s).put(val); await done(tx); wrote(s); return val; },
+    putMany: async (s, vals) => { const tx = idb.transaction(s, 'readwrite'); const st = tx.objectStore(s); for (const v of vals) st.put(v); await done(tx); wrote(s); },
     del: async (s, key) => { const tx = idb.transaction(s, 'readwrite'); tx.objectStore(s).delete(key); await done(tx); },
     clear: async (s) => { const tx = idb.transaction(s, 'readwrite'); tx.objectStore(s).clear(); await done(tx); },
   };
+  return api;
 }

@@ -1,10 +1,13 @@
-import { saveSettings } from '../settings.js';
+import { getSettings, saveSettings } from '../settings.js';
 import { exportBackup, previewImport, importBackup } from '../backupStore.js';
 import { exportFilename } from '../backup.js';
 import { gridToLatLon } from '../geo.js';
 import { refreshLocation } from '../location.js';
+import { signIn, signOut, requestSync, pendingCount, status } from '../sync.js';
 import { esc, icon, $, toast, daysAgo, zoneName } from '../ui.js';
 import { VERSION } from '../version.js';
+
+let onSync = null;
 
 export async function renderSettings(ctx) {
   const { db, view } = ctx;
@@ -54,10 +57,15 @@ export async function renderSettings(ctx) {
       </div>
     </section>
 
+    <section class="card raised" aria-labelledby="sv-h">
+      <h2 id="sv-h">Server backup</h2>
+      <div id="server" style="display:flex;flex-direction:column;gap:12px"></div>
+    </section>
+
     <section class="card raised" aria-labelledby="bk-h">
       <div class="row" style="justify-content:space-between;align-items:baseline">
-        <h2 id="bk-h">Backup</h2>
-        <span style="font-size:12px;font-weight:600;color:${age === null || age >= 7 ? 'var(--orange)' : 'var(--text-2)'}">${age === null ? 'Never exported' : age === 0 ? 'Exported today' : `Last export ${age} day${age === 1 ? '' : 's'} ago`}</span>
+        <h2 id="bk-h">Backup file</h2>
+        <span style="font-size:12px;font-weight:600;color:${!settings.sync && (age === null || age >= 7) ? 'var(--orange)' : 'var(--text-2)'}">${age === null ? 'Never exported' : age === 0 ? 'Exported today' : `Last export ${age} day${age === 1 ? '' : 's'} ago`}</span>
       </div>
       <div class="grid2">
         <button type="button" class="btn primary" id="export">${icon.download({ size: 18, stroke: '#2E2E2E', width: 2.4 })}Export JSON</button>
@@ -71,7 +79,7 @@ export async function renderSettings(ctx) {
       <h2 id="sg-h">Storage</h2>
       <div class="kv"><span class="muted">Contacts on this device</span><b class="mono">${all.length}</b></div>
       <div class="kv"><span class="muted">Protected from clearing</span><b style="color:${persisted ? 'var(--ok)' : 'var(--text-2)'}">${persisted ? 'Yes' : 'Not yet'}</b></div>
-      ${persisted ? '' : '<span class="quiet" style="font-size:12px">On iPhone, add QSOLog to your Home Screen so Safari keeps your log. Export a backup regularly either way.</span>'}
+      ${persisted ? '' : '<span class="quiet" style="font-size:12px">On iPhone, add QSOLog to your Home Screen so Safari keeps your log. Sign in to your server or export a backup regularly either way.</span>'}
       <button type="button" class="btn danger" id="erase">Erase all data…</button>
     </section>
 
@@ -80,7 +88,7 @@ export async function renderSettings(ctx) {
   <dialog id="erase-dlg" aria-labelledby="er-h">
     <form method="dialog">
       <h2 id="er-h" style="color:var(--orange);font-size:18px">Erase all data?</h2>
-      <p class="muted" style="margin:0">This deletes all ${all.length} contacts and settings from this device. It can't be undone. Export a backup first if you might want them.</p>
+      <p class="muted" style="margin:0">This deletes all ${all.length} contacts and settings from this device. It can't be undone. <span id="erase-note"></span></p>
       <label class="lbl" for="erase-word">Type ERASE to confirm</label>
       <input id="erase-word" class="input mono" autocomplete="off" autocapitalize="characters">
       <div class="grid2"><button value="cancel" class="btn">Cancel</button><button value="ok" class="btn danger" id="erase-ok" disabled>Erase</button></div>
@@ -90,7 +98,7 @@ export async function renderSettings(ctx) {
   const el = (s) => $(s, view);
   const save = async (patch) => { settings = await saveSettings(db, patch); ctx.settings = settings; };
 
-  el('#mycall').addEventListener('change', (e) => { save({ myCall: e.target.value }).then(() => { e.target.value = settings.myCall; toast('Callsign saved.'); }); });
+  el('#mycall').addEventListener('change', (e) => { save({ myCall: e.target.value }).then(() => { e.target.value = settings.myCall; toast('Callsign saved.'); requestSync(db); }); });
   el('#mygrid').addEventListener('change', (e) => {
     const g = e.target.value.trim();
     if (g && !gridToLatLon(g)) { toast('That grid square doesn\u2019t look right (like EM67 or EM67kr).'); return; }
@@ -115,6 +123,54 @@ export async function renderSettings(ctx) {
     e.currentTarget.setAttribute('aria-checked', String(on));
     await save({ lookupEnabled: on });
   });
+
+  const drawServer = async () => {
+    const { sync } = await getSettings(db);
+    const waiting = await pendingCount(db);
+    const box = el('#server');
+    if (!box) return;
+    if (!sync || status.signedOut) {
+      if (el('#signin')) return; // keep what is being typed
+      box.innerHTML = `
+        <span class="muted" style="font-size:13px">${sync ? 'Your sign-in ended. Sign in again to keep backing up.' : 'Sign in to back up automatically and see the same log on every device.'}</span>
+        <form id="signin" style="display:flex;flex-direction:column;gap:12px">
+          <div class="field"><label class="lbl" for="sv-user">Login</label><input id="sv-user" class="input" value="${esc(sync?.user)}" autocomplete="username" autocapitalize="none" spellcheck="false" required></div>
+          <div class="field"><label class="lbl" for="sv-pass">Password</label><input id="sv-pass" class="input" type="password" autocomplete="current-password" required></div>
+          <span id="sv-err" role="alert" style="color:var(--orange);font-size:13px" hidden></span>
+          <button class="btn primary" id="sv-go">Sign in</button>
+        </form>`;
+      el('#signin').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        el('#sv-go').disabled = true; el('#sv-err').hidden = true;
+        try {
+          await signIn(db, el('#sv-user').value.trim(), el('#sv-pass').value);
+        } catch (err) {
+          if (!el('#signin')) return;
+          el('#sv-err').textContent = err.message; el('#sv-err').hidden = false; el('#sv-go').disabled = false;
+          return;
+        }
+        status.signedOut = false; status.error = '';
+        await requestSync(db);
+        if (location.hash === '#/settings') renderSettings({ ...ctx, settings: await getSettings(db) }); // show what the sync brought
+      });
+      return;
+    }
+    const when = sync.at ? new Date(sync.at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet';
+    box.innerHTML = `
+      <div class="kv"><span class="muted">Signed in as</span><b>${esc(sync.user)}</b></div>
+      <div class="kv"><span class="muted">Last backup</span><b>${status.busy ? 'Backing up\u2026' : esc(when)}</b></div>
+      <div class="kv"><span class="muted">Waiting to back up</span><b class="mono">${waiting}</b></div>
+      ${status.error ? `<span role="status" style="color:var(--orange);font-size:13px">${esc(status.error)} It will try again by itself.</span>` : ''}
+      <div class="grid2"><button type="button" class="btn" id="sv-now"${status.busy ? ' disabled' : ''}>Back up now</button><button type="button" class="btn" id="sv-out">Sign out</button></div>
+      <span class="quiet" style="font-size:12px">Signing out leaves the log on this device. On a borrowed device, use Erase all data instead.</span>`;
+    el('#sv-now').onclick = () => requestSync(db);
+    el('#sv-out').onclick = async () => { await signOut(db); toast('Signed out. Backup is off on this device.'); renderSettings({ ...ctx, settings: await getSettings(db) }); };
+  };
+  await drawServer();
+  // Redraws of this screen skip the router's cleanup, so each new listener replaces the last one.
+  if (onSync) window.removeEventListener('qsolog-sync', onSync);
+  onSync = drawServer;
+  window.addEventListener('qsolog-sync', onSync);
 
   el('#export').addEventListener('click', async () => {
     const file = await exportBackup(db);
@@ -168,12 +224,20 @@ export async function renderSettings(ctx) {
   const showError = (msg) => { el('#preview').innerHTML = `<div class="preview inset" role="alert" style="color:var(--orange);font-size:14px">${esc(msg)} Nothing was imported.</div>`; };
 
   const dlg = el('#erase-dlg');
-  el('#erase').addEventListener('click', () => { el('#erase-word').value = ''; el('#erase-ok').disabled = true; dlg.showModal(); });
+  el('#erase').addEventListener('click', async () => {
+    const waiting = await pendingCount(db);
+    el('#erase-note').textContent = !(await getSettings(db)).sync ? 'Export a backup first if you might want them.'
+      : waiting ? `${waiting} of them are not on your server yet and would be lost.`
+        : 'This device is also signed out. The copy on your server is kept.';
+    el('#erase-word').value = ''; el('#erase-ok').disabled = true; dlg.showModal();
+  });
   el('#erase-word').addEventListener('input', (e) => { el('#erase-ok').disabled = e.target.value.trim().toUpperCase() !== 'ERASE'; });
   dlg.addEventListener('close', async () => {
     if (dlg.returnValue !== 'ok') return;
+    await signOut(db); // first, so a backup in progress can't refill the log
     await db.clear('qsos'); await db.clear('settings'); await db.clear('lookupCache');
     toast('All data erased.');
     ctx.go('#/');
   });
+  return () => { window.removeEventListener('qsolog-sync', onSync); onSync = null; };
 }

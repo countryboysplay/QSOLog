@@ -8,7 +8,8 @@ A local-first amateur radio logbook that runs in your phone's browser and instal
 - Callsign lookup from [HamDB](https://hamdb.org/) fills name, QTH, grid and location (US calls).
 - Worked-before badges from your own log.
 - Contact map: your station, a pin per contact, great-circle lines, band and mode totals.
-- Everything stays on the device. Move it with **Settings › Export JSON** and **Import JSON** (imports merge; nothing is erased).
+- Works from the copy on the device, and backs up to your own server so every signed-in device shows the same log.
+- You can also move a log by hand with **Settings › Export JSON** and **Import JSON** (imports merge; nothing is erased).
 
 ## Put it on GitHub Pages
 
@@ -19,13 +20,19 @@ A local-first amateur radio logbook that runs in your phone's browser and instal
 
 ## Back up
 
-Your log lives only in this browser on this device. Export a backup from Settings now and then (the logbook reminds you after 7 days), and keep the file somewhere safe such as iCloud Drive or Google Drive.
+Open **Settings › Server backup** and sign in, once on each device. After that the app backs up after every contact, when you open it, and when you come back online. If the same contact was changed on two devices, the newest edit wins. The app page is public, but a device shows no contacts until someone signs in on it.
+
+Signing out leaves the log on the device. On a borrowed device, use **Erase all data** instead; the copy on the server is kept.
+
+The sync service, its login and how to deploy it are described in [server/README.md](server/README.md).
+
+Without signing in, the log lives only in that browser. Export a backup from Settings now and then (the logbook reminds you after 7 days).
 
 ## Develop
 
 No build step: the files in this folder are the app. To run locally, serve the folder (`python -m http.server`) and open `http://localhost:8000`.
 
-Tests (Node 22): `npm install` then `npm test`.
+Tests (Node 22 and Python 3.12): `npm install` then `npm test`.
 
 When you change any app file, bump `VERSION` in `sw.js` (and `js/version.js`) so installed copies pick up the update; the app then shows a "Refresh" prompt.
 

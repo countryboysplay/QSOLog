@@ -4,7 +4,7 @@ Dec 18, 2026 · @Jonathan Lindsay
 
 ## Overview
 
-A ham radio logbook PWA, hosted free on GitHub Pages, that keeps every contact on the device and moves between devices by JSON export and import. It is modeled on [QSO Fieldbook](https://app.qsofieldbook.com/): local-first, no accounts, no server.
+A ham radio logbook PWA, hosted free on GitHub Pages, that keeps every contact on the device. Version 1.2 (22 Dec 2026) added automatic backup and sync to the ZimaOS server, behind a login; see [server/README.md](../../../server/README.md). Where this version 1 design says there is no server, account or sync, that no longer applies. It is modeled on [QSO Fieldbook](https://app.qsofieldbook.com/): local-first, no accounts, no server.
 
 **Goals**
 
@@ -188,7 +188,6 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 ### Later
 
-- Google Drive backup and multi-device sync (needs the one-time Google Cloud setup).
 - ADIF import from other loggers.
 - Field Day and POTA logging modes.
 - Lookup for non-US calls (HamQTH, free account).

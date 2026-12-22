@@ -2,8 +2,9 @@ import { buildExport, validateImport, planMerge } from './backup.js';
 import { getSettings, saveSettings } from './settings.js';
 
 export async function exportBackup(db, now = new Date()) {
-  const settings = await getSettings(db);
-  const qsos = await db.getAll('qsos');
+  // The sign-in key and sync marks belong to this device only; never put them in a file.
+  const { sync, ...settings } = await getSettings(db);
+  const qsos = (await db.getAll('qsos')).map(({ synced, ...q }) => q);
   const file = buildExport(settings, qsos, now);
   await saveSettings(db, { lastExportAt: file.exportedAt });
   return file;
@@ -20,6 +21,6 @@ export async function previewImport(db, obj) {
 
 export async function importBackup(db, preview) {
   if (!preview?.ok) throw new Error('Nothing to import');
-  await db.putMany('qsos', preview.toWrite);
+  await db.putMany('qsos', preview.toWrite.map(({ synced, ...q }) => q));
   return preview.counts;
 }
