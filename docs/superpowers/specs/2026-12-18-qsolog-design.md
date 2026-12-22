@@ -175,6 +175,11 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 - Filter by date range or one activation; tap a pin to see that contact.
 - Share map (version 1.3) makes a picture to share or save, with my station at its real position.
 
+**Guide** (version 1.5)
+
+- Reference for new operators, with one search box: Q codes, a first contact script, a callsign speller, US band limits by class, signal reports, useful frequencies, common words and Morse shorthand.
+- The content is in `js/guide.js`. Band limits come from FCC rules 97.301 to 97.313; check them again when the rules change.
+
 **Throughout**
 
 - Works offline and installs to the home screen.

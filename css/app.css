@@ -166,6 +166,20 @@ input[type=datetime-local].input { -webkit-appearance: none; min-width: 0; }
 .preview .grid4 span { font-size: 11.5px; color: var(--text-2); }
 .footer { text-align: center; font-size: 12px; color: var(--text-3); }
 
+/* guide */
+.guide summary { list-style: none; cursor: pointer; display: flex; justify-content: space-between; align-items: center; min-height: 28px; }
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary::after { content: '+'; font: 700 20px var(--mono); color: var(--text-3); }
+.guide details[open] > summary::after { content: '\2013'; }
+.guide details[open] > summary { margin-bottom: 12px; }
+.terms { margin: 0; font-size: 14px; }
+.terms > div { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-top: 1px solid #3E3E3E; }
+.terms.wide > div { grid-template-columns: 84px minmax(0, 1fr); }
+.terms dt { font-weight: 700; } .terms dd { margin: 0; color: var(--text-2); white-space: pre-wrap; }
+.field + .terms { margin-top: 12px; }
+.bands { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+.bands th, .bands td { padding: 8px 8px 8px 0; border-top: 1px solid #3E3E3E; } .bands thead th { border: 0; font-size: 12px; color: var(--text-2); }
+
 /* dialog + toast */
 dialog { border: 0; border-radius: 22px; padding: 20px; background: var(--bg); color: var(--text); box-shadow: var(--raised); width: min(400px, calc(100vw - 40px)); }
 dialog::backdrop { background: rgba(0,0,0,.55); }
@@ -185,7 +199,7 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
   #view { flex: 1; display: flex; flex-direction: column; }
   .screen { padding: 12px 24px 32px; gap: 20px; }
   [data-page=edit] #app { max-width: 600px; }
-  [data-page=settings] #app { max-width: 1040px; }
+  [data-page=settings] #app, [data-page=guide] #app { max-width: 1040px; }
   .toast { bottom: auto; top: 84px; width: auto; min-width: 280px; max-width: 560px; }
 
   /* header */
@@ -272,6 +286,7 @@ dialog form { display: flex; flex-direction: column; gap: 14px; }
   /* settings in two columns */
   .screen.settings { display: block; columns: 2; column-gap: 24px; }
   .settings > h1, .settings > .footer { column-span: all; margin-bottom: 20px; }
+  .guide > .search { column-span: all; margin-bottom: 20px; }
   .settings > .card { break-inside: avoid; margin-bottom: 24px; }
 }
 
