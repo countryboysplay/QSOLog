@@ -1,4 +1,4 @@
-import { greatCirclePoints, gridToLatLon, latLonToGrid, distanceMi } from './geo.js';
+import { greatCirclePoints, distanceMi } from './geo.js';
 import { fmtShortDay } from './ui.js';
 
 // Draws the contact map as a picture for sharing.
@@ -19,15 +19,6 @@ export function fitView(points, w, h, pad = PAD) {
   const scale = Math.max(h, Math.min((w - 2 * pad) / (x1 - x0), (h - 2 * pad) / (y1 - y0), 256 * 2 ** MAX_ZOOM));
   const half = h / 2 / scale;
   return { scale, cx: (x0 + x1) / 2, cy: Math.max(half, Math.min(1 - half, (y0 + y1) / 2)) };
-}
-
-// The picture never shows the exact station position: at home it is the middle of town, and when
-// operating elsewhere the middle of the 4-character grid square.
-const TOWN = { lat: 37.7578, lon: -87.1183, place: 'Owensboro' };
-export function sharedHome(me) {
-  if (!me) return null;
-  if (distanceMi(me, TOWN) <= 25) return TOWN;
-  return { ...gridToLatLon(latLonToGrid(me.lat, me.lon).slice(0, 4)), place: 'its grid square' };
 }
 
 function loadTile(z, x, y) {
@@ -54,9 +45,8 @@ function darken(ctx) {
   ctx.putImageData(im, 0, 0);
 }
 
-// rows: contacts to show, at least one with a location. Returns { blob, missingTiles, place }.
-export async function drawMapImage(rows, exactHome, myCall) {
-  const me = sharedHome(exactHome);
+// rows: contacts to show, at least one with a location. Returns { blob, missingTiles }.
+export async function drawMapImage(rows, me, myCall) {
   const placed = rows.filter((q) => Number.isFinite(q.lat) && Number.isFinite(q.lon));
   const lines = placed.map((q) => (me ? greatCirclePoints(me, q, 48) : [[q.lat, q.lon]]));
   const view = fitView([...(me ? [[me.lat, me.lon]] : []), ...lines.flat()], W, MAP_H);
@@ -107,7 +97,7 @@ export async function drawMapImage(rows, exactHome, myCall) {
   ctx.fillStyle = '#BFC3C8'; ctx.font = '500 24px Inter, sans-serif';
   ctx.fillText(`${first === last ? first : `${first} to ${last}`}, ${new Date(days[days.length - 1]).getFullYear()} · QSOLog`, 44, MAP_H + 138, 520);
   const states = new Set(rows.map((q) => q.state).filter(Boolean)).size;
-  const far = me ? Math.round(Math.max(...placed.map((q) => distanceMi(exactHome, q)))) : null;
+  const far = me ? Math.round(Math.max(...placed.map((q) => distanceMi(me, q)))) : null;
   const stats = [[rows.length, rows.length === 1 ? 'contact' : 'contacts', '#F2F2F2'], ...(states ? [[states, states === 1 ? 'state' : 'states', '#76A9D5']] : []), ...(far !== null ? [[far.toLocaleString('en-US'), 'miles farthest', '#F2A900']] : [])];
   ctx.textAlign = 'center';
   stats.forEach(([v, label, color], i) => {
@@ -118,5 +108,5 @@ export async function drawMapImage(rows, exactHome, myCall) {
 
   const blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
   if (!blob) throw new Error('Could not make the picture.');
-  return { blob, missingTiles: loaded.filter((ok) => !ok).length, place: me?.place };
+  return { blob, missingTiles: loaded.filter((ok) => !ok).length };
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fitView, project, sharedHome } from '../js/mapImage.js';
+import { fitView, project } from '../js/mapImage.js';
 
 const inside = (pts, w, h) => {
   const v = fitView(pts, w, h);
@@ -18,10 +18,4 @@ test('every point fits: across the US, one point, across the date line, far nort
   assert.equal(one.scale, 256 * 2 ** 10);
   inside([[37.5, -87], [35.7, -220.3]], 1200, 820);
   inside([[78, 15], [-77, 166]], 1200, 820);
-});
-
-test('the shared station position is the middle of town at home, the grid square elsewhere', () => {
-  assert.deepEqual(sharedHome({ lat: 37.8, lon: -87.3 }), { lat: 37.7578, lon: -87.1183, place: 'Owensboro' });
-  assert.deepEqual(sharedHome({ lat: 36.17, lon: -86.78 }), { lat: 36.5, lon: -87, place: 'its grid square' }); // Nashville
-  assert.equal(sharedHome(null), null);
 });
