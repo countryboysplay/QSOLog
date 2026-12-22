@@ -6,6 +6,7 @@ export const DEFAULT_SETTINGS = {
   lookupEnabled: true, lastExportAt: null, persistAsked: false,
   timeDisplay: 'local', useDeviceLocation: true, lastPosition: null,
   myCallAt: null, // when the callsign was last changed, so the newest one wins across devices
+  hamqthKey: '', // stays on this device, like the sign-in
   sync: null, // { user, token, since, epoch, at } while signed in to the server
 };
 

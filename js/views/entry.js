@@ -123,17 +123,20 @@ export async function renderEntry(ctx, id) {
     if (!r.found) {
       f.lat = null; f.lon = null; f.locSource = '';
       const reused = await fillFromLog(call);
-      el('#lookup-status').textContent = reused ? 'Filled from your earlier contact' : r.offline ? 'Offline: fill in by hand' : 'Not found on HamDB';
+      f.country ||= r.country || '';
+      if (f.lat == null && r.lat != null && !el('#grid').value.trim()) { f.lat = r.lat; f.lon = r.lon; f.locSource = 'dxcc'; }
+      el('#lookup-status').textContent = (r.badKey ? 'HamQTH refused your key: make a new one and paste it in Settings. ' : '')
+        + (reused ? 'Filled from your earlier contact' : r.country ? `Only the country was found: ${r.country}. The map position is rough.` : r.offline ? 'Offline: fill in by hand' : 'Not found');
       showDistance();
       return;
     }
-    el('#lookup-status').textContent = r.source === 'cache' ? 'From saved lookup' : 'Found on HamDB';
+    el('#lookup-status').textContent = r.source === 'cache' ? 'From saved lookup' : `Found on ${r.source === 'hamqth' ? 'HamQTH' : 'HamDB'}`;
     el('#name').value = r.name; el('#qth').value = r.qth; el('#grid').value = r.grid; el('#cls').value = r.licenseClass;
-    f.state = r.state; f.country = r.country; f.lat = r.lat; f.lon = r.lon; f.locSource = r.lat != null ? 'hamdb' : '';
+    f.state = r.state; f.country = r.country; f.lat = r.lat; f.lon = r.lon; f.locSource = r.lat != null ? r.by || 'hamdb' : '';
     showDistance();
   };
 
-  // Reuse what was logged last time for this call (offline, or calls HamDB doesn't know).
+  // Reuse what was logged last time for this call (offline, or calls no service knows).
   const fillFromLog = async (call) => {
     const prev = (await db.getByIndex('qsos', 'call', call)).filter((q) => !q.deleted && q.id !== existing?.id)
       .sort((a, b) => (a.datetimeUtc < b.datetimeUtc ? 1 : -1))[0];
@@ -149,7 +152,7 @@ export async function renderEntry(ctx, id) {
   el('#call').addEventListener('input', () => {
     // The form can sit open for hours: a new contact starts when its callsign is typed.
     if (!timeTouched) el('#dt').value = toInput(new Date().toISOString());
-    clearTimeout(wbTimer); wbTimer = setTimeout(showWorked, 250); f.lat = null; f.lon = null; f.locSource = '';
+    clearTimeout(wbTimer); wbTimer = setTimeout(showWorked, 250); f.lat = null; f.lon = null; f.locSource = ''; f.state = ''; f.country = '';
   });
   el('#dt').addEventListener('input', () => { timeTouched = true; });
   el('#call').addEventListener('change', doLookup);

@@ -1,6 +1,7 @@
 import { getSettings, saveSettings } from '../settings.js';
 import { exportBackup, previewImport, importBackup } from '../backupStore.js';
 import { exportFilename } from '../backup.js';
+import { isHamqthKey } from '../lookup.js';
 import { gridToLatLon } from '../geo.js';
 import { refreshLocation } from '../location.js';
 import { signIn, signOut, requestSync, pendingCount, status } from '../sync.js';
@@ -51,10 +52,12 @@ export async function renderSettings(ctx) {
       <div class="row">
         <div class="grow" style="display:flex;flex-direction:column;gap:3px">
           <h2 id="lk-h">Callsign lookup</h2>
-          <span class="muted" style="font-size:13px">Fill name, QTH and grid from HamDB (US calls)</span>
+          <span class="muted" style="font-size:13px">Fill in name, QTH and grid from the callsign</span>
         </div>
         <button type="button" class="switch inset" role="switch" id="lookup" aria-checked="${settings.lookupEnabled}" aria-labelledby="lk-h"><span></span></button>
       </div>
+      <div class="field"><label class="lbl" for="hq-key">HamQTH API key</label><input id="hq-key" class="input mono" type="password" value="${esc(settings.hamqthKey)}" placeholder="hqk_…" autocomplete="off" aria-describedby="hq-note"></div>
+      <span class="quiet" style="font-size:12px" id="hq-note">For calls outside the US. Without a key they get only the country and a rough map position. <a href="https://www.hamqth.com/" target="_blank" rel="noopener">Register free on HamQTH</a>, make a key under Apps and API keys, and paste it here on each device.</span>
     </section>
 
     <section class="card raised" aria-labelledby="sv-h">
@@ -83,7 +86,7 @@ export async function renderSettings(ctx) {
       <button type="button" class="btn danger" id="erase">Erase all data…</button>
     </section>
 
-    <p class="footer">QSOLog v${VERSION} · Lookups by <a href="https://hamdb.org/" target="_blank" rel="noopener">HamDB</a> · Map © OpenStreetMap contributors</p>
+    <p class="footer">QSOLog v${VERSION} · Lookups by <a href="https://hamdb.org/" target="_blank" rel="noopener">HamDB</a> and <a href="https://www.hamqth.com/" target="_blank" rel="noopener">HamQTH</a> · Map © OpenStreetMap contributors</p>
   </div>
   <dialog id="erase-dlg" aria-labelledby="er-h">
     <form method="dialog">
@@ -122,6 +125,11 @@ export async function renderSettings(ctx) {
     const on = e.currentTarget.getAttribute('aria-checked') !== 'true';
     e.currentTarget.setAttribute('aria-checked', String(on));
     await save({ lookupEnabled: on });
+  });
+  el('#hq-key').addEventListener('change', (e) => {
+    const k = e.target.value.trim();
+    if (k && !isHamqthKey(k)) { toast('That isn\u2019t a HamQTH key. Copy the whole key, starting with hqk_.'); return; }
+    save({ hamqthKey: k }).then(() => toast(k ? 'HamQTH key saved.' : 'HamQTH key removed.'));
   });
 
   const drawServer = async () => {

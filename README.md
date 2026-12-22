@@ -5,7 +5,7 @@
 A local-first amateur radio logbook that runs in your phone's browser and installs to the home screen.
 
 - Log contacts fast, online or off. Times show in your time zone or UTC (**Settings › Time**) and are always stored in UTC.
-- Callsign lookup from [HamDB](https://hamdb.org/) fills name, QTH, grid and location (US calls).
+- Callsign lookup fills name, QTH, grid and location: [HamDB](https://hamdb.org/) first (US and some other countries), then [HamQTH](https://www.hamqth.com/) for the rest of the world.
 - Worked-before badges from your own log.
 - Contact map: your station, a pin per contact, great-circle lines, band and mode totals. Share it as a picture by text, email or any app; the picture shows your station where it is on the map.
 - Works from the copy on the device, and backs up to your own server so every signed-in device shows the same log.
@@ -18,6 +18,14 @@ A local-first amateur radio logbook that runs in your phone's browser and instal
 2. In the repository: **Settings › Pages › Build and deployment**, Source **Deploy from a branch**, Branch **main**, folder **/ (root)**, Save.
 3. After a minute the app is at `https://<your-user>.github.io/QSOLog/`.
 4. On iPhone, open that address in Safari, tap **Share › Add to Home Screen**. Use it from the home screen icon: Safari keeps an installed app's data, and it opens full screen.
+
+## Look up calls outside the US
+
+Without any setup, a call that HamDB doesn't have gets its country and a rough map position. For the name, QTH and grid:
+
+1. Register free at [HamQTH](https://www.hamqth.com/).
+2. There, open **Modify profile › Account & privacy › Apps and API keys** and make a key named QSOLog.
+3. Paste it into **Settings › Callsign lookup › HamQTH API key**, once on each device. It is never synced or put in an export file.
 
 ## Back up
 
@@ -37,4 +45,4 @@ Tests (Node 22 and Python 3.12): `npm install` then `npm test`.
 
 When you change any app file, bump `VERSION` in `sw.js` (and `js/version.js`) so installed copies pick up the update; the app then shows a "Refresh" prompt.
 
-Map data © OpenStreetMap contributors. Lookups by HamDB.org.
+Map data © OpenStreetMap contributors. Lookups by HamDB.org and HamQTH.com.

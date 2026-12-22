@@ -29,7 +29,7 @@ A ham radio logbook PWA, hosted free on GitHub Pages, that keeps every contact o
 | Storage | On-device only | User |
 | Moving data | JSON export and import | User |
 | Cloud backup | Not in this version | User |
-| Callsign lookup | HamDB (free, no key, tested with KM4GZT) | Claude’s call |
+| Callsign lookup | HamDB (free, no key, tested with KM4GZT), then HamQTH (version 1.4) | Claude’s call |
 | Visual design | Separate visuals plan, before coding | User |
 
 ## Part 1: Backend dev plan
@@ -49,7 +49,7 @@ The “backend” is everything under the screens: on-device storage, the callsi
 | --- | --- |
 | `db.js` | Opens the database, runs version upgrades, wraps reads and writes |
 | `qsos.js` | Create, edit, soft-delete, list, search and worked-before checks |
-| `lookup.js` | HamDB requests, timeout, response parsing, cache |
+| `lookup.js` | HamDB and HamQTH requests, timeout, response parsing, cache |
 | `backup.js` | Builds the export file; validates, previews and merges an import |
 | `bands.js` | Frequency to band table (160 m through 70 cm) |
 | `settings.js` | Station callsign, grid, defaults, lookup on/off |
@@ -74,20 +74,22 @@ The “backend” is everything under the screens: on-device storage, the callsi
 | `createdAt`, `updatedAt` | ISO string | `updatedAt` changes on every edit |
 | `deleted` | boolean | Soft delete, so imports and future sync can carry deletions |
 
-**Map fields on each contact:** `lat`, `lon` (numbers) and `locSource` (`hamdb`, `grid` or `manual`), so the map knows where to put the pin and how exact it is.
+**Map fields on each contact:** `lat`, `lon` (numbers) and `locSource` (`hamdb`, `hamqth`, `grid`, or `dxcc` for a rough position from the callsign’s prefix), so the map knows where to put the pin and how exact it is.
 
 **Store `settings`**, one key-value record per setting.
 
-**Store `lookupCache`**, key `call`: the parsed HamDB result and `fetchedAt`. Entries older than 30 days are refetched when online.
+**Store `lookupCache`**, key `call`: the parsed HamDB or HamQTH result and `fetchedAt`. Entries older than 30 days are refetched when online.
 
 IDs, `updatedAt` and soft deletes are what the server sync (version 1.2) merges on.
 
 ### Callsign lookup
 
-- Request `https://api.hamdb.org/v1/{CALL}/json/hamlog` with a 10-second timeout.
-- Success is `hamdb.messages.status == "OK"`; anything else is shown as “not found”.
+- Request `https://api.hamdb.org/v1/{CALL}/json/hamlog` first. All requests for one callsign share a 10-second timeout.
+- Success is `hamdb.messages.status == "OK"`; anything else moves on to HamQTH.
 - Offline or failed: use the cache if present, otherwise leave the fields blank. Logging never waits on lookup.
-- US calls only; foreign calls just log without auto-fill.
+- HamQTH (version 1.4): `https://www.hamqth.com/api/v2/callbook/{CALL}` with the user’s API key, which stays on the device and out of exports. Skipped when no key is set.
+- If neither knows the call: `/api/v2/dxcc?callsign={CALL}` (no key) gives the country and a rough position. This is not cached, so adding a key later fills in the rest.
+- Calls with a slash skip HamDB. If the prefix is in another country than the home record (DL/W1AW), the country and position come from the prefix, and QTH and grid stay blank.
 
 ### Export
 
@@ -117,11 +119,10 @@ IDs, `updatedAt` and soft deletes are what the server sync (version 1.2) merges 
 ### Contact map (`map.js`)
 
 - [Leaflet](https://leafletjs.com/) map library, copied into the repo so it is cached for offline use; OpenStreetMap tiles, no API key.
-- Pin location for each contact, best first: HamDB latitude and longitude (the KM4GZT test returned them), then the centre of the contact’s grid square, then none.
+- Pin location for each contact, best first: HamDB or HamQTH latitude and longitude, then the centre of the contact’s grid square, then the rough position for the callsign’s prefix, then none.
 - My location: my grid from Settings, or the device’s GPS for portable and POTA operating.
 - Great-circle lines from my location to every pin, computed in `map.js` (no extra library).
 - Map tiles need signal; tiles already viewed are cached, and pins and lines always draw from local data.
-- Non-US calls get no HamDB coordinates; they plot from a grid square if one was logged.
 
 ### Build order
 
@@ -150,7 +151,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 **Log Contact (new and edit)**
 
-- Callsign field; on leaving it (or tapping Look up), name, class, QTH, state and grid fill in from HamDB.
+- Callsign field; on leaving it (or tapping Look up), name, class, QTH, state and grid fill in from HamDB or HamQTH.
 - Worked-before badge under the callsign: how many times and the last date, from the local log.
 - Date/time defaults to now, shown in the device's time zone or UTC (Settings) and stored in UTC, with a tap to change it and a tap to snap back to now.
 - Frequency, band (auto from frequency), mode, RST sent and received.
@@ -161,7 +162,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 **Settings**
 
 - Station: my callsign, my grid, default band and mode.
-- Lookup on or off.
+- Lookup on or off, and the HamQTH API key.
 - Backup: Export JSON, Import JSON (with the preview and merge from Part 1), last export date.
 - Storage: contact count, whether persistent storage was granted.
 - Erase all data, with typed confirmation.
@@ -188,7 +189,6 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 - ADIF import from other loggers.
 - Field Day and POTA logging modes.
-- Lookup for non-US calls (HamQTH, free account).
 
 ## Part 3: Visual design plan
 

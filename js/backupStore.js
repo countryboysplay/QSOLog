@@ -2,8 +2,8 @@ import { buildExport, validateImport, planMerge } from './backup.js';
 import { getSettings, saveSettings } from './settings.js';
 
 export async function exportBackup(db, now = new Date()) {
-  // The sign-in key and sync marks belong to this device only; never put them in a file.
-  const { sync, ...settings } = await getSettings(db);
+  // The sign-in key, HamQTH key and sync marks belong to this device only; never put them in a file.
+  const { sync, hamqthKey, ...settings } = await getSettings(db);
   const qsos = (await db.getAll('qsos')).map(({ synced, ...q }) => q);
   const file = buildExport(settings, qsos, now);
   await saveSettings(db, { lastExportAt: file.exportedAt });

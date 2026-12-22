@@ -99,6 +99,54 @@ test('lookup caches for 30 days, refetches after, survives offline', async () =>
   assert.equal(nf.found, false);
 });
 
+test('calls HamDB lacks go to HamQTH, then fall back to the country', async () => {
+  const db = await fresh();
+  const key = `hqk_${'a'.repeat(64)}`;
+  const asked = [];
+  const dxcc = (name, lat, lon) => ({ lat, lon, entity: { name } });
+  const home = { callsign: 'OK2CQR', nick: 'Petr', name: null, qth: 'Neratovice', country: 'Czech Republic', location: { lat: 50.25, lon: 14.52, grid: 'JO70GG' }, region: { usState: null } };
+  let callbook = { status: 200, body: home }, area = dxcc('Czech Republic', 50, 14);
+  const net = async (url, { headers } = {}) => {
+    asked.push(url);
+    const r = url.includes('hamdb') ? { status: 200, body: { hamdb: { messages: { status: 'NOT_FOUND' } } } }
+      : url.includes('/callbook/') ? (assert.equal(headers.authorization, `Bearer ${key}`), callbook)
+        : area ? { status: 200, body: area } : { status: 404 };
+    return { ok: r.status === 200, status: r.status, json: async () => r.body };
+  };
+
+  const noKey = await lookupCall(db, 'OK2CQR', net);
+  assert.deepEqual(noKey, { found: false, country: 'Czech Republic', lat: 50, lon: 14, offline: false, badKey: false });
+  assert.ok(!asked.some((u) => u.includes('/callbook/')));
+
+  await saveSettings(db, { hamqthKey: key });
+  const full = await lookupCall(db, 'OK2CQR', net); // the country-only answer was not cached
+  assert.equal(full.source, 'hamqth');
+  assert.equal(full.name, 'Petr');
+  assert.equal(full.grid, 'JO70GG');
+  assert.equal((await lookupCall(db, 'OK2CQR', net)).source, 'cache');
+
+  area = dxcc('Germany', 52.5, 13.4);
+  asked.length = 0;
+  const abroad = await lookupCall(db, 'DL/OK2CQR', net);
+  assert.ok(!asked.some((u) => u.includes('hamdb')));
+  assert.deepEqual([abroad.name, abroad.country, abroad.lat, abroad.grid, abroad.qth], ['Petr', 'Germany', 52.5, '', '']);
+
+  area = null; // country check fails: no position beats the wrong country's
+  const unsure = await lookupCall(db, 'F/OK2CQR', net);
+  assert.deepEqual([unsure.name, unsure.country, unsure.lat], ['Petr', '', null]);
+  area = dxcc('Germany', 52.5, 13.4);
+
+  callbook = { status: 401 };
+  const bad = await lookupCall(db, 'DL9XX', net);
+  assert.equal(bad.badKey, true);
+  assert.equal(bad.country, 'Germany');
+
+  callbook = { status: 404 }; area = null;
+  assert.deepEqual(await lookupCall(db, 'QQ0Q', net), { found: false, offline: false, badKey: false });
+
+  assert.ok(!JSON.stringify(await exportBackup(db)).includes('hqk_'));
+});
+
 test('export then import into another device; second import is a no-op', async () => {
   const a = await fresh();
   await saveSettings(a, { myCall: 'KQ4ABC' });
