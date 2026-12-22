@@ -4,7 +4,7 @@
 
 A local-first amateur radio logbook that runs in your phone's browser and installs to the home screen.
 
-- Log contacts fast, online or off. Times are UTC.
+- Log contacts fast, online or off. Times show in your time zone or UTC (**Settings › Time**) and are always stored in UTC.
 - Callsign lookup from [HamDB](https://hamdb.org/) fills name, QTH, grid and location (US calls).
 - Worked-before badges from your own log.
 - Contact map: your station, a pin per contact, great-circle lines, band and mode totals. Share it as a picture by text, email or any app; the picture shows your station where it is on the map.

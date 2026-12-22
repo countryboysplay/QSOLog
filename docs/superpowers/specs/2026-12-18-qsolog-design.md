@@ -14,8 +14,6 @@ A ham radio logbook PWA, hosted free on GitHub Pages, that keeps every contact o
 
 **Non-goals for now**
 
-- Google Drive backup or multi-device sync (deferred; the data model below is built so sync can be added later without a migration).
-- User accounts, a server, or any cloud storage.
 - Contest scoring, LoTW/QRZ upload, rig control.
 
 **Anti-goals** (failure even if it works)
@@ -82,7 +80,7 @@ The “backend” is everything under the screens: on-device storage, the callsi
 
 **Store `lookupCache`**, key `call`: the parsed HamDB result and `fetchedAt`. Entries older than 30 days are refetched when online.
 
-IDs, `updatedAt` and soft deletes are there so Drive sync can be added later with no data migration.
+IDs, `updatedAt` and soft deletes are what the server sync (version 1.2) merges on.
 
 ### Callsign lookup
 
@@ -144,7 +142,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 **Logbook (home)**
 
-- Total contact count and the list, newest first: date/time UTC, callsign, name/QTH, frequency, band, mode.
+- Total contact count and the list, newest first: date/time, callsign, name/QTH, frequency, band, mode.
 - Search by callsign; filter by date range.
 - Tap a row to open it for editing.
 - Backup reminder banner when an export is overdue.
@@ -154,7 +152,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 - Callsign field; on leaving it (or tapping Look up), name, class, QTH, state and grid fill in from HamDB.
 - Worked-before badge under the callsign: how many times and the last date, from the local log.
-- Date/time defaults to now in UTC, with a tap to change it and a tap to snap back to now.
+- Date/time defaults to now, shown in the device's time zone or UTC (Settings) and stored in UTC, with a tap to change it and a tap to snap back to now.
 - Frequency, band (auto from frequency), mode, RST sent and received.
 - Notes.
 - “Save” and “Save & next” (keeps band and mode, clears the rest).
@@ -174,6 +172,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 - Like a POTA activation map: my location, a pin per contact, and great-circle lines out to each.
 - Side panel: contact count, contacts per hour, bands, modes and countries worked.
 - Filter by date range or one activation; tap a pin to see that contact.
+- Share map (version 1.3) makes a picture to share or save, with my station at its real position.
 
 **Throughout**
 
@@ -184,7 +183,6 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 - ADIF export, the standard file for uploading to LoTW and QRZ, plus CSV export.
 - Stats: totals by band, mode and state; contacts per day.
-- Distance and bearing to each contact from my grid.
 
 ### Later
 
@@ -194,7 +192,7 @@ Version 1 is four screens: Logbook, Log Contact, Map and Settings. Everything af
 
 ## Part 3: Visual design plan
 
-QSOLog uses a dark neumorphic look built on the supplied brand assets: soft raised and pressed-in surfaces on #2E2E2E, with amber marking the one main action on each screen. The approved mockups are the [QSOLog mobile screens](https://claude.ai/artifact/6Rbx993T97mn5JGxJ1azfh) canvas.
+QSOLog uses a dark neumorphic look built on the supplied brand assets: soft raised and pressed-in surfaces on #2E2E2E, with amber marking the one main action on each screen.
 
 ### Colour tokens
 
@@ -253,7 +251,7 @@ Shadows alone don’t show what’s tappable, so every focused or selected contr
 ### Components
 
 - **Bottom nav:** Logbook, a raised amber + button for Log Contact, Map, Settings; the current tab turns amber.
-- **Contact row:** callsign in mono, city below, blue band tag and outlined mode tag, UTC time; orange ×N badge when worked before.
+- **Contact row:** callsign in mono, city below, blue band tag and outlined mode tag, time; orange ×N badge when worked before.
 - **Stat tiles:** large mono number with a small label; used on Logbook and Map.
 - **Filter chips and segmented controls:** raised when off, pressed-in with amber text when on.
 - **Toggle:** pressed-in track, amber knob when on, grey when off.
@@ -279,7 +277,7 @@ Shadows alone don’t show what’s tappable, so every focused or selected contr
 ## Open questions and next steps
 
 - [x] App name: QSOLog.
-- [ ] GitHub repo name.
+- [x] GitHub repo name: QSOLog.
 - [ ] Ham only, or also a GMRS log mode (GMRS calls are not in HamDB)?
-- [ ] Are ADIF and CSV export needed in version 1 instead of 1.1?
+- [ ] ADIF and CSV export: not built yet; are they wanted next?
 - [x] Visual design plan: Part 3.
